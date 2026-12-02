@@ -255,6 +255,7 @@
   padding: var(--s-6); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: var(--r-2);
 }
+.auth__card--wide { width: min(720px, 100%); }
 .auth__brand { display: flex; align-items: center; gap: 10px; }
 .auth__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: var(--ls-tight); line-height: 1.2; }
 .auth__sub { font-size: var(--fs-sm); color: var(--ink-3); margin-top: 4px; }

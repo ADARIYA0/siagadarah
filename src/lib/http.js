@@ -1,6 +1,6 @@
 /* ==========================================================================
    SIAGADARAH — klien HTTP ke backend Laravel (lihat API.md)
-   Belum dipakai komponen. Dipakai saat store.js diganti versi async.
+   Dipakai service layer untuk API backend.
    ========================================================================== */
 
 const BASE = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
@@ -24,7 +24,8 @@ export const token = {
 
 /**
  * request('donor', 'POST', '/donor/tickets/t1/lock')
- * request('nakes', 'GET', '/rs/requests/history', { query: { days: 30 } })
+ * request('nakes', 'GET', '/nakes/requests')
+ * request(null, 'POST', '/auth/register', formData)
  */
 export async function request(face, method, path, { body, query, signal } = {}) {
   let url = BASE + path;
@@ -36,13 +37,15 @@ export async function request(face, method, path, { body, query, signal } = {}) 
   }
 
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
   const t = face && token.get(face);
   if (t) headers.Authorization = 'Bearer ' + t;
 
   let res;
   try {
-    res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal });
+    const requestBody = body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
+    res = await fetch(url, { method, headers, body: requestBody, signal });
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     throw new ApiError(0, 'Tidak bisa terhubung ke server. Periksa koneksi internet.');
@@ -67,7 +70,7 @@ export async function request(face, method, path, { body, query, signal } = {}) 
 
 export const http = {
   get: (face, path, opt) => request(face, 'GET', path, opt),
-  post: (face, path, body, opt) => request(face, 'POST', path, { ...opt, body: body ?? {} }),
+  post: (face, path, body, opt) => request(face, 'POST', path, { ...opt, ...(body === undefined ? {} : { body }) }),
   put: (face, path, body, opt) => request(face, 'PUT', path, { ...opt, body }),
   patch: (face, path, body, opt) => request(face, 'PATCH', path, { ...opt, body }),
   del: (face, path, opt) => request(face, 'DELETE', path, opt)

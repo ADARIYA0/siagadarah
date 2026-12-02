@@ -217,7 +217,8 @@ Kolom "fungsi" = pemanggilan di front end yang akan diganti.
 
 | Method & URL | Fungsi | Body / Query | Respons |
 |---|---|---|---|
-| `POST /auth/login` | `login(face, id, pw)` | `{ email, password, device_name }` (nakes collection; donor/admin also send a device name) | `{ token }`; load the user separately with `GET /me` |
+| `POST /auth/register` | `rsService.register(formData)` (nakes) | Multipart fields: `name`, `email`, `password`, `password_confirmation`, `role=nakes`, `device_name`, `hospital[name|kind|unit|address|city|phone|latitude|longitude|open_hours]`, `str` file | 201; no response example (tests only conditionally read `token`, `data.id`, and `data.hospital.id`) |
+| `POST /auth/login` | `login(face, id, pw)` | `{ email, password, device_name }` (nakes collection; donor/admin also send a device name) | 200; no saved response example; Postman reads `token` when present, which FE requires for protected calls |
 | `POST /auth/logout` | `logout(face)` | — | 204 |
 | `GET /me` | `me(face)` | Bearer token | `{ data: User }`; the collection does not specify nakes staff/hospital profile fields |
 | `GET /auth/phone-available?phone=` | `phoneTaken(phone)` | — | `{ available: true }` |
@@ -230,6 +231,7 @@ Kolom "fungsi" = pemanggilan di front end yang akan diganti.
 { "user": User, "donor": Donor | null, "staff": Staff | null, "hospital": Hospital | null }
 ```
 Koleksi Postman tidak menyertakan contoh response `GET /me` nakes. Front end memakai `data` sebagai user dan hanya menampilkan data profil RS/staf bila response benar-benar menyediakannya.
+Pendaftaran nakes pada koleksi menggunakan `multipart/form-data`, termasuk upload STR PDF/JPG/PNG. Front end tidak mengasumsikan bentuk response pendaftaran atau menganggap token/profile telah dikembalikan; akun menunggu verifikasi admin.
 Aturan login: akun nonaktif → 403 "Akun ini sedang dinonaktifkan. Hubungi admin platform."; nakes dengan RS nonaktif → 403 "Akun rumah sakit ini belum aktif. Hubungi admin platform."; nakes login memakai email; salah → 422 "Nomor HP atau kata sandi tidak cocok." (donor) / "Email atau kata sandi tidak cocok." (nakes).
 
 ### 3.2 Pendonor (`role:donor`, donorId = user yang login)
@@ -277,15 +279,15 @@ Aturan login: akun nonaktif → 403 "Akun ini sedang dinonaktifkan. Hubungi admi
 | `POST /notifications/{id}/read` | `markRead()` | 204 |
 | `POST /notifications/read-all` | `markAllRead()` | 204 |
 
-### 3.4 Petugas RS / UTD (`role:nakes`, hospitalId = RS milik staf; jangan terima dari URL)
+### 3.4 Petugas RS / UTD (`role:nakes`)
 
-Koleksi Postman mendokumentasikan endpoint nakes berikut. Fixture daftar permintaan menunjukkan paginator Laravel `{ data, links, meta }` dengan item yang memuat `blood_type`, `rhesus`, `requested_units`, `status`, `created_at`, `counts`, dan `hospital_location`. Koleksi tidak menyimpan contoh response untuk detail atau mutasi.
+Koleksi Postman mendokumentasikan endpoint nakes berikut. Fixture repository `references/03-nakes-blood-requests/list-my-requests.json` menunjukkan paginator Laravel `{ data, links, meta }` dengan item yang memuat `blood_type`, `rhesus`, `requested_units`, `status`, `created_at`, `counts`, dan `hospital_location`. Koleksi Postman sendiri tidak menyimpan contoh response untuk daftar, detail, atau mutasi.
 
 | Method & URL | Fungsi | Body / Query | Respons |
 |---|---|---|---|
 | `GET /nakes/requests` | `requests()` / dashboard | — | Paginator `{ data, links, meta }` (fixture) |
 | `GET /nakes/requests/{request_id}` | `requestDetail(id)` | — | Tidak ada contoh response di collection |
-| `POST /nakes/requests` | `createRequest(input)` | `{ blood_type, rhesus, requested_units, urgency, hospital_location_text, latitude, longitude }` | 201; test collection membaca `data.id` |
+| `POST /nakes/requests` | `createRequest(input)` | `{ blood_type, rhesus, requested_units, urgency, hospital_location_text, latitude, longitude }` | 201; no saved response example; Postman stores `data.id` only if present |
 | `POST /nakes/requests/{request_id}/arrivals/confirm` | `confirmArrival(id, code)` | `{ code }` | Tidak ada contoh response di collection |
 | `POST /nakes/requests/{request_id}/complete` | `completeRequest(id)` | — | Tidak ada contoh response di collection |
 | `POST /nakes/requests/{request_id}/cancel` | `cancelRequest(id)` | — | Tidak ada contoh response di collection |

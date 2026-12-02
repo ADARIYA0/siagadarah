@@ -14,7 +14,7 @@ const NAV = [
   ['/stok', 'stok', 'box', 'Stok Darah'], ['/riwayat', 'riwayat', 'history', 'Riwayat'], ['/pengaturan', 'pengaturan', 'sliders', 'Pengaturan']
 ];
 const BACKEND_ROUTES = ['', '/permintaan', '/permintaan/detail', '/permintaan/baru'];
-const TITLE = { '': 'Dashboard', '/permintaan': 'Permintaan', '/permintaan/baru': 'Buat permintaan', '/permintaan/detail': 'Detail permintaan', '/stok': 'Stok darah', '/riwayat': 'Riwayat', '/pengaturan': 'Pengaturan', '/masuk': 'Masuk petugas' };
+const TITLE = { '': 'Dashboard', '/permintaan': 'Permintaan', '/permintaan/baru': 'Buat permintaan', '/permintaan/detail': 'Detail permintaan', '/stok': 'Stok darah', '/riwayat': 'Riwayat', '/pengaturan': 'Pengaturan', '/masuk': 'Masuk petugas', '/daftar': 'Daftar petugas' };
 
 export function useRsSub() {
   return (usePathname() || '/rs/').replace(/^\/rs/, '').replace(/\/$/, '');
@@ -34,7 +34,15 @@ export function openGuide(modal) {
   const D = SD.DEFAULTS;
   modal({
     title: 'Panduan petugas', wide: true, cancelLabel: null, confirmLabel: 'Mengerti',
-    body: (
+    body: USE_BACKEND ? (
+      <div className="guide"><ol>
+        <li><span><b>Buat permintaan</b> dengan golongan darah, rhesus, jumlah unit, urgensi, dan lokasi. Form hanya mengirim field yang didukung POST /nakes/requests.</span></li>
+        <li><span><b>Pantau permintaan</b> dari daftar dan detail yang memakai GET /nakes/requests. Field yang tidak dikirim API akan ditandai tidak tersedia.</span></li>
+        <li><span><b>Konfirmasi kedatangan</b> dengan kode QR melalui aksi pada detail permintaan.</span></li>
+        <li><span><b>Selesaikan atau batalkan</b> permintaan aktif dari detail. Penyelesaian tersedia setelah jumlah unit tiba memenuhi jumlah yang diminta.</span></li>
+        <li><span><b>Fitur yang belum tersedia:</b> stok, gelombang, tidak hadir, pengaturan RS/UTD, dan pengelolaan staf belum memiliki endpoint dalam koleksi API.</span></li>
+      </ol></div>
+    ) : (
       <div className="guide"><ol>
         <li><span><b>Buat permintaan</b> dari tombol “Buat permintaan”. Isi komponen, golongan, jumlah, urgensi. Formulir tidak punya kolom data pasien.</span></li>
         <li><span><b>Gelombang 1</b> langsung terkirim ke hingga {D.waveSize} pendonor cocok terdekat (radius {D.waveRadiusKmStart} km). Mereka punya {D.responseWindowMin} menit untuk merespons.</span></li>
@@ -61,9 +69,11 @@ export default function RsShell({ children }) {
   const { data: s, loading, error, reload: reloadMe } = useQuery(() => rsService.me(), [], { poll: 60000 });
   const ready = s !== undefined;
   const isLogin = sub === '/masuk';
+  const isRegister = sub === '/daftar';
+  const isAuthPage = isLogin || isRegister;
   const inactive = !!s && s.hospital?.isActive === false;
-  const redirect = !ready ? null : isLogin ? (s && !inactive ? '' : null) : (!s || inactive ? '/masuk' : null);
-  const { data: openCount } = useQuery(() => rsService.openCount(), [], { poll: 15000, enabled: ready && !!s && !!s.hospital && !!s.staff && !isLogin && !USE_BACKEND });
+  const redirect = !ready ? null : isAuthPage ? (s && !inactive ? '' : null) : (!s || inactive ? '/masuk' : null);
+  const { data: openCount } = useQuery(() => rsService.openCount(), [], { poll: 15000, enabled: ready && !!s && !!s.hospital && !!s.staff && !isAuthPage && !USE_BACKEND });
   const ctx = useMemo(() => ({ me: s || null, reloadMe }), [s, reloadMe]);
 
   useEffect(() => {
@@ -79,7 +89,7 @@ export default function RsShell({ children }) {
     return null;
   }
   if (redirect !== null) return null;
-  if (isLogin) return <RsCtx.Provider value={ctx}><Suspense fallback={null}>{children}</Suspense></RsCtx.Provider>;
+  if (isAuthPage) return <RsCtx.Provider value={ctx}><Suspense fallback={null}>{children}</Suspense></RsCtx.Provider>;
   if (USE_BACKEND && !BACKEND_ROUTES.includes(sub)) {
     return (
       <main className="auth" id="main">
@@ -121,7 +131,7 @@ export default function RsShell({ children }) {
     <div className="app">
       <aside className="side">
         <div className="brand"><span className="mark" aria-hidden="true" /><span className="brand__name">SIAGADARAH</span></div>
-        <div className="org"><p className="org__name">{h?.name || 'Nama RS/UTD tidak tersedia'}</p><p className="org__kind">{h ? (h.unit || (h.kind === 'UTD' ? 'Unit Donor Darah' : 'Unit Transfusi Darah')) : 'Profil tidak dikirim API'}</p></div>
+        <div className="org"><p className="org__name">{h?.name || 'Nama RS/UTD tidak tersedia di data sesi'}</p><p className="org__kind">{h ? (h.unit || (h.kind === 'UTD' ? 'Unit Donor Darah' : 'Unit Transfusi Darah')) : 'Profil RS/UTD tidak tersedia di data sesi'}</p></div>
         <nav className="nav" aria-label="Navigasi dashboard">
           {NAV.filter(([p]) => !USE_BACKEND || !['/stok', '/riwayat', '/pengaturan'].includes(p)).map(([p, key, icon, label]) => (
             <Link key={key} className="nav__item" href={R(p)} aria-current={active === key ? 'page' : undefined}>
@@ -134,8 +144,8 @@ export default function RsShell({ children }) {
           {pwa.can && <a className="side__help" href="#" onClick={install}><Icon name="download" className="icon--sm" />Pasang aplikasi</a>}
           <a className="side__help" href="#" onClick={e => { e.preventDefault(); openGuide(modal); }}><Icon name="help" className="icon--sm" />Panduan petugas</a>
           <div className="staff">
-            <span className="staff__avatar" aria-hidden="true">{F.initials(s.user.name)}</span>
-            <span><span className="staff__name">{s.user.name}</span><span className="staff__role">{s.staff?.position || 'Profil staf tidak tersedia'}</span></span>
+            <span className="staff__avatar" aria-hidden="true">{F.initials(s.user?.name || 'Nakes')}</span>
+            <span><span className="staff__name">{s.user?.name || 'Nama nakes tidak tersedia'}</span><span className="staff__role">{s.staff?.position || 'Profil staf tidak tersedia di data sesi'}</span></span>
           </div>
         </div>
       </aside>

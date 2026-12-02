@@ -4,7 +4,7 @@ export const SD = {};
   'use strict';
   /* ---- Konfigurasi pusat (docs/03 §7, docs/11) -------------------------- */
   SD.CONFIG = {
-    DEMO_MODE: true,        // false = sembunyikan panel demo & hint akun
+    DEMO_MODE: true,        // false = sembunyikan hint akun demo
     SIM_ENABLED: true,      // simulator respons pendonor (layer service)
     SEED_VERSION: 4,
     CITY: 'Kota Bandung'

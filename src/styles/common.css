@@ -265,66 +265,7 @@ textarea.input { min-height: 88px; resize: vertical; line-height: 1.5; }
 .cd { font-variant-numeric: tabular-nums; }
 .is-soon .cd, .cd.is-soon { color: var(--blood); font-weight: 700; }
 
-/* --- Panel demo (docs/11 §4) -------------------------------------------- */
-.demo {
-  position: fixed; z-index: 60;
-  right: var(--s-4); bottom: var(--s-4);
-  font-size: var(--fs-xs);
-}
-.demo__fab {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 40px; padding: 0 14px 0 11px;
-  border: 1px solid var(--ink); border-radius: var(--r-pill);
-  background: var(--ink); color: #FFFFFF;
-  font: inherit; font-weight: 600; cursor: pointer;
-  box-shadow: var(--shadow-1);
-}
-.demo__fab:hover { background: var(--n-800); }
-.demo__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn-tint); }
-.demo__face { opacity: 0.72; font-weight: 500; }
-.demo__panel {
-  position: absolute; right: 0; bottom: 48px;
-  width: 292px;
-  display: grid; gap: var(--s-3);
-  padding: var(--s-4);
-  background: var(--surface); color: var(--ink);
-  border: 1px solid var(--line-strong); border-radius: var(--r-2);
-  box-shadow: var(--shadow-1);
-}
-.demo__title { font-size: var(--fs-xs); font-weight: 700; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.demo__title span { font-weight: 500; color: var(--ink-3); }
-.demo__label { font-size: var(--fs-2xs); color: var(--ink-3); font-weight: 600; margin-bottom: 4px; }
-.demo__faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.demo__faces a {
-  display: grid; justify-items: center; gap: 3px;
-  padding: 8px 4px; min-height: 56px;
-  border: 1px solid var(--line-strong); border-radius: var(--r-1);
-  color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: var(--fs-2xs);
-}
-.demo__faces a:hover { background: var(--hover-tint); color: var(--ink); }
-.demo__faces a[aria-current="true"] { border-color: var(--ink); background: var(--ink); color: #FFFFFF; }
-.demo__actions { display: grid; gap: 4px; }
-.demo__actions .btn { justify-content: flex-start; min-height: 36px; font-size: var(--fs-xs); }
-.demo__row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.demo__meta { font-size: var(--fs-2xs); color: var(--ink-3); line-height: 1.45; }
-.demo .switch { min-height: 32px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
-.demo .switch__track { width: 38px; height: 22px; }
-.demo .switch__thumb { width: 16px; height: 16px; }
-.demo .switch[aria-checked="true"] .switch__thumb { transform: translateX(16px); }
-
-/* Di wajah pendonor: di atas bottom nav / CTA. */
-.face-donor .demo { bottom: calc(70px + env(safe-area-inset-bottom)); }
-.face-donor.has-cta .demo { bottom: calc(132px + env(safe-area-inset-bottom)); }
-.face-donor.no-tabbar:not(.has-cta) .demo { bottom: var(--s-4); }
-@media (min-width: 760px) {
-  .face-donor .demo, .face-donor.has-cta .demo { bottom: var(--s-4); }
-}
-@media (max-width: 480px) {
-  .demo { right: var(--s-3); }
-  .demo__fab { height: 34px; padding: 0 11px; font-size: var(--fs-2xs); }
-  .demo__fab .demo__face, .demo__fab .demo__long { display: none; }
-}
-@media print { .demo, .toasts { display: none; } }
+@media print { .toasts { display: none; } }
 
 /* Tombol berwarna yang disabled tetap terbaca (ui.css membuat latarnya transparan,
    sehingga label putih hilang). Tetap tinta/darah, hanya diredupkan. */

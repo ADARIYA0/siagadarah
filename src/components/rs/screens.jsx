@@ -201,7 +201,7 @@ function BackendDashboard({ response }) {
             </table></div>
           ) : <Empty art="table" title="Belum ada permintaan dari API" body="Belum ada data permintaan yang dikirim untuk akun ini." />}
         </section>
-        <p className="footnote">Nama RS/UTD dan profil staf belum disediakan respons API; label di sidebar menandai data tersebut sebagai tidak tersedia.</p>
+        <p className="footnote">Koleksi API belum mendokumentasikan field RS/UTD atau staf pada respons sesi; profil hanya ditampilkan jika server mengirimkannya.</p>
       </main>
     </>
   );
@@ -732,9 +732,13 @@ function BackendNewRequest() {
         longitude
       });
       const id = response?.data?.id;
-      if (id == null) throw new Error('API tidak mengembalikan ID permintaan pada data.id.');
-      toast('Permintaan berhasil dibuat.', { title: 'Permintaan dibuat' });
-      router.push(R('/permintaan/detail', 'id=' + id));
+      if (id == null) {
+        toast('Permintaan diterima, tetapi API tidak mengembalikan ID untuk membuka detail.', { type: 'info' });
+        router.push(R('/permintaan'));
+      } else {
+        toast('Permintaan berhasil dibuat.', { title: 'Permintaan dibuat' });
+        router.push(R('/permintaan/detail', 'id=' + id));
+      }
     } catch (e) {
       setError(e.errors ? Object.values(e.errors).flat()[0] : e.message || SD.errText(e));
       setSaving(false);
@@ -1245,7 +1249,7 @@ export function LoginRs() {
     <main className="auth" id="main">
       <div className="auth__card">
         <div className="auth__brand"><span className="mark" aria-hidden="true" /><span className="brand__name">SIAGADARAH</span></div>
-        <div><h1 className="auth__title">Masuk petugas</h1><p className="auth__sub">Untuk staf RS dan UTD. Akun diterbitkan oleh admin platform.</p></div>
+        <div><h1 className="auth__title">Masuk petugas</h1><p className="auth__sub">Untuk staf RS dan UTD. Pendaftaran baru harus melalui verifikasi admin platform.</p></div>
         <form noValidate onSubmit={e => e.preventDefault()}>
           <div className="field"><label className="field__label" htmlFor="lf-id">Email</label><input className="input" id="lf-id" type="email" autoComplete="username" value={id} aria-invalid={!!emailErr} onChange={e => { setId(e.target.value); setEmailErr(''); setErr(''); }} />
             {emailErr && <p className="field__error" role="alert">{emailErr}</p>}</div>
@@ -1269,7 +1273,151 @@ export function LoginRs() {
           }}><span className="btn__label">Masuk</span></BusyButton>
         </form>
         {demo && <div className="auth__hint"><span>Akun demo: <b>{demo.email}</b> · <b>nakes123</b></span><button className="btn btn-row" type="button" onClick={() => { setId(demo.email); setPw('nakes123'); }}>Isi otomatis</button></div>}
+        {USE_BACKEND && <p className="small" style={{ textAlign: 'center' }}>Belum punya akun? <Link href={R('/daftar')}>Daftar sebagai petugas RS/UTD</Link></p>}
         <p className="auth__foot"><a href="/pendonor/masuk/">Masuk sebagai pendonor</a> · <a href="/">Beranda SIAGADARAH</a></p>
+      </div>
+    </main>
+  );
+}
+
+export function RegisterRs() {
+  const [values, setValues] = useState({
+    name: '', email: '', password: '', password_confirmation: '',
+    hospitalName: '', kind: 'UTD', unit: '', address: '', city: '', phone: '',
+    latitude: '', longitude: '', openHours: ''
+  });
+  const [strFile, setStrFile] = useState(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
+
+  async function submit(event) {
+    event.preventDefault();
+    if (saving) return;
+    setError('');
+    const requiredValues = [
+      values.name, values.email, values.password, values.password_confirmation,
+      values.hospitalName, values.unit, values.address, values.city, values.phone,
+      values.latitude, values.longitude, values.openHours
+    ];
+    if (requiredValues.some(value => !value.trim())) {
+      setError('Lengkapi semua field pendaftaran.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
+      setError('Masukkan alamat email yang valid.');
+      return;
+    }
+    if (values.password !== values.password_confirmation) {
+      setError('Konfirmasi kata sandi tidak sama.');
+      return;
+    }
+    const latitude = Number(values.latitude);
+    const longitude = Number(values.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      setError('Koordinat latitude dan longitude tidak valid.');
+      return;
+    }
+    const extension = strFile?.name.split('.').pop().toLowerCase();
+    if (!strFile || !['pdf', 'jpg', 'jpeg', 'png'].includes(extension)) {
+      setError('Unggah dokumen STR dalam format PDF, JPG, atau PNG.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('name', values.name.trim());
+    formData.append('email', values.email.trim());
+    formData.append('password', values.password);
+    formData.append('password_confirmation', values.password_confirmation);
+    formData.append('role', 'nakes');
+    formData.append('device_name', 'SiagaDarah Nakes');
+    formData.append('hospital[name]', values.hospitalName.trim());
+    formData.append('hospital[kind]', values.kind);
+    formData.append('hospital[unit]', values.unit.trim());
+    formData.append('hospital[address]', values.address.trim());
+    formData.append('hospital[city]', values.city.trim());
+    formData.append('hospital[phone]', values.phone.trim());
+    formData.append('hospital[latitude]', String(latitude));
+    formData.append('hospital[longitude]', String(longitude));
+    formData.append('hospital[open_hours]', values.openHours.trim());
+    formData.append('str', strFile);
+
+    setSaving(true);
+    try {
+      await rsService.register(formData);
+      setSubmitted(true);
+    } catch (e) {
+      const validationMessage = e.errors && Object.values(e.errors).flat()
+        .find(message => typeof message === 'string' && message.trim());
+      setError(validationMessage || SD.errText(e));
+      setSaving(false);
+    }
+  }
+
+  if (!USE_BACKEND) {
+    return (
+      <main className="auth" id="main">
+        <div className="auth__card">
+          <div className="auth__brand"><span className="mark" aria-hidden="true" /><span className="brand__name">SIAGADARAH</span></div>
+          <h1 className="auth__title">Pendaftaran petugas tidak tersedia</h1>
+          <p className="auth__sub">Pendaftaran nakes memerlukan koneksi ke API.</p>
+          <Link className="btn btn--primary" href={R('/masuk')}>Kembali ke masuk</Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="auth" id="main">
+      <div className="auth__card auth__card--wide">
+        <div className="auth__brand"><span className="mark" aria-hidden="true" /><span className="brand__name">SIAGADARAH</span></div>
+        <div><h1 className="auth__title">Daftar petugas RS/UTD</h1><p className="auth__sub">Lengkapi profil fasilitas dan unggah dokumen STR. Pendaftaran menunggu verifikasi admin.</p></div>
+        {submitted ? (
+          <div className="stack-3">
+            <div className="alert alert--ok" role="status"><Icon name="check" className="alert__icon" /><div className="alert__body">
+              <p className="alert__title">Pendaftaran diterima</p><p className="alert__text">Verifikasi fasilitas dan STR oleh admin diperlukan sebelum akun dapat digunakan.</p>
+            </div></div>
+            <Link className="btn btn--primary" href={R('/masuk')}>Ke masuk petugas</Link>
+          </div>
+        ) : (
+          <form className="form-panel stack-4" noValidate onSubmit={submit}>
+            <div className="fgrid">
+              <div className="field"><label className="field__label" htmlFor="nakes-name">Nama lengkap</label>
+                <input className="input" id="nakes-name" autoComplete="name" required value={values.name} onChange={event => set('name', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-email">Email</label>
+                <input className="input" id="nakes-email" type="email" autoComplete="email" required value={values.email} onChange={event => set('email', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-password">Kata sandi</label>
+                <input className="input" id="nakes-password" type="password" autoComplete="new-password" required value={values.password} onChange={event => set('password', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-password-confirmation">Konfirmasi kata sandi</label>
+                <input className="input" id="nakes-password-confirmation" type="password" autoComplete="new-password" required value={values.password_confirmation} onChange={event => set('password_confirmation', event.target.value)} /></div>
+              <div className="field full"><label className="field__label" htmlFor="nakes-hospital-name">Nama RS/UTD</label>
+                <input className="input" id="nakes-hospital-name" required value={values.hospitalName} onChange={event => set('hospitalName', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-kind">Jenis fasilitas</label>
+                <Select id="nakes-kind" value={values.kind} onChange={value => set('kind', value)}><option value="RS">Rumah sakit</option><option value="UTD">UTD</option></Select></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-unit">Unit</label>
+                <input className="input" id="nakes-unit" required value={values.unit} onChange={event => set('unit', event.target.value)} /></div>
+              <div className="field full"><label className="field__label" htmlFor="nakes-address">Alamat</label>
+                <input className="input" id="nakes-address" autoComplete="street-address" required value={values.address} onChange={event => set('address', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-city">Kota</label>
+                <input className="input" id="nakes-city" autoComplete="address-level2" required value={values.city} onChange={event => set('city', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-phone">Telepon RS/UTD</label>
+                <input className="input" id="nakes-phone" type="tel" autoComplete="tel" required value={values.phone} onChange={event => set('phone', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-latitude">Latitude</label>
+                <input className="input num" id="nakes-latitude" type="number" step="any" min="-90" max="90" required value={values.latitude} onChange={event => set('latitude', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="nakes-longitude">Longitude</label>
+                <input className="input num" id="nakes-longitude" type="number" step="any" min="-180" max="180" required value={values.longitude} onChange={event => set('longitude', event.target.value)} /></div>
+              <div className="field full"><label className="field__label" htmlFor="nakes-open-hours">Jam operasional</label>
+                <input className="input" id="nakes-open-hours" required value={values.openHours} onChange={event => set('openHours', event.target.value)} /></div>
+              <div className="field full"><label className="field__label" htmlFor="nakes-str">Dokumen STR (PDF/JPG/PNG)</label>
+                <input className="input" id="nakes-str" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required onChange={event => setStrFile(event.target.files?.[0] || null)} />
+                <p className="field__hint">Dokumen STR dikirim ke API untuk diverifikasi admin.</p></div>
+            </div>
+            {error && <p className="field__error" role="alert">{error}</p>}
+            <button className="btn btn--primary" type="submit" disabled={saving}>{saving ? 'Mengirim pendaftaran…' : 'Daftar'}</button>
+            <p className="small" style={{ textAlign: 'center' }}>Sudah punya akun? <Link href={R('/masuk')}>Masuk petugas</Link></p>
+          </form>
+        )}
       </div>
     </main>
   );

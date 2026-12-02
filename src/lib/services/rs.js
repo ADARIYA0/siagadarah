@@ -14,8 +14,8 @@ function normalizeMe(response) {
   if (!profile) return null;
 
   const user = profile.user || profile;
-  const staff = profile.staff || user.staff || user.nakes_profile?.staff || null;
-  const hospital = profile.hospital || user.hospital || user.nakes_profile?.hospital || null;
+  const staff = profile.staff || user.staff || null;
+  const hospital = profile.hospital || user.hospital || null;
   return {
     ...profile,
     user: { ...user, active: user.active ?? user.is_active },
@@ -58,6 +58,10 @@ export const rsService = {
     }
     local().login(FACE, email, password);
     return local().me(FACE);
+  },
+  async register(formData) {
+    if (!USE_BACKEND) return unavailable('pendaftaran nakes melalui API');
+    return http.post(null, '/auth/register', formData);
   },
   async logout() {
     if (USE_BACKEND) {
@@ -116,11 +120,7 @@ export const rsService = {
     return local().history(hid(), { days, component });
   },
   async createRequest(input) {
-    if (USE_BACKEND) {
-      const response = await http.post(FACE, '/nakes/requests', input);
-      if (!response?.data?.id) throw new ApiError(502, 'Respons pembuatan permintaan tidak memuat data.id.');
-      return response;
-    }
+    if (USE_BACKEND) return http.post(FACE, '/nakes/requests', input);
     return local().createRequest(uid(), input);
   },
   async nextWave(requestId) {
