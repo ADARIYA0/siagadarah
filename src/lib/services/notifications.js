@@ -2,7 +2,7 @@
    Jika NEXT_PUBLIC_API_URL diisi → panggil Laravel.
    Jika kosong → pakai store localStorage (mode demo), dibungkus Promise
    supaya komponen sudah memakai pola async yang sama. */
-import { http } from '../http.js';
+import { http, ApiError } from '../http.js';
 import { SD, initStore } from '../store.js';
 
 export const USE_BACKEND = !!process.env.NEXT_PUBLIC_API_URL;
@@ -21,11 +21,40 @@ function withTicketState(userId, list) {
   });
 }
 
+function normalizeNotification(notification) {
+  if (!notification || typeof notification !== 'object') {
+    throw new ApiError(502, 'Respons notifikasi backend tidak valid.');
+  }
+
+  const isRead = notification.is_read == null ? notification.isRead : notification.is_read;
+  const createdAt = notification.created_at || notification.createdAt;
+  if (notification.id == null || typeof notification.type !== 'string' ||
+    typeof notification.title !== 'string' || typeof notification.body !== 'string' ||
+    typeof isRead !== 'boolean' || !createdAt) {
+    throw new ApiError(502, 'Respons notifikasi backend tidak memuat field yang diperlukan.');
+  }
+
+  const payload = notification.payload || {};
+  return {
+    ...notification,
+    isRead,
+    createdAt,
+    payload: {
+      ...payload,
+      ticketId: payload.ticket_id == null ? payload.ticketId : payload.ticket_id,
+      ticketState: payload.ticket_state == null ? payload.ticketState : payload.ticket_state
+    }
+  };
+}
+
 export const notificationsService = {
   async list() {
     if (USE_BACKEND) {
-      const res = await http.get(FACE, '/notifications', { query: { perPage: 100 } });
-      return res.data ?? res;
+      const res = await http.get(FACE, '/donor/notifications', { query: { per_page: 100 } });
+      if (!res || !Array.isArray(res.data)) {
+        throw new ApiError(502, 'Respons daftar notifikasi backend tidak valid.');
+      }
+      return res.data.map(normalizeNotification);
     }
     const me = local().me(FACE);
     if (!me) throw Object.assign(new Error('Sesi berakhir. Silakan masuk lagi.'), { status: 401 });
@@ -33,14 +62,14 @@ export const notificationsService = {
   },
 
   async markRead(id) {
-    if (USE_BACKEND) return http.post(FACE, `/notifications/${id}/read`);
+    if (USE_BACKEND) return http.post(FACE, `/donor/notifications/${id}/read`);
     const me = local().me(FACE);
     local().markRead(me.user.id, id);
     return null;
   },
 
   async markAllRead() {
-    if (USE_BACKEND) return http.post(FACE, '/notifications/read-all');
+    if (USE_BACKEND) return http.post(FACE, '/donor/notifications/read-all');
     const me = local().me(FACE);
     local().markAllRead(me.user.id);
     return null;

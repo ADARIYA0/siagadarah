@@ -8,7 +8,7 @@ import { useModal, useToast } from '../providers';
 import { P, CtaBar, useDonor } from './shell';
 import { useQuery } from '@/lib/useQuery';
 import { notificationsService } from '@/lib/services/notifications';
-import { donorService } from '@/lib/services/donor';
+import { donorService, USE_BACKEND } from '@/lib/services/donor';
 
 /* Pola semua layar: data dari donorService lewat useQuery → tampilkan
    <Loading /> saat memuat, <LoadError /> saat gagal, lalu isinya. */
@@ -38,6 +38,7 @@ function useTicket(id, poll = LIVE) {
 const CITY = SD.CONFIG.CITY;
 const firstName = n => String(n).split(/\s+/)[0];
 const compLabel = c => `${SD.COMPONENTS[c].donor} (${c})`;
+const ticketLabel = code => code ? `Tiket ${code}` : 'Tiket';
 const useId = () => useSearchParams().get('id');
 
 /* Pertanyaan praskrining pindah ke donorService (kunci jawaban tidak lagi di komponen). */
@@ -99,7 +100,7 @@ function ActiveDocket({ v }) {
       <Stub v={v} />
       <div className="docket__body">
         <div>
-          <p className="docket__kicker">Tiket {t.code} · Gelombang {t.waveNumber}</p>
+          <p className="docket__kicker">{ticketLabel(t.code)} · Gelombang {t.waveNumber}</p>
           <h3 className="docket__title">{v.hospitalName}</h3>
           <p className="docket__sub">{compLabel(v.component)} · {F.btText(v.bloodType, v.rhesus)} · {u.donorsLocked} dari {u.donorsNeeded} unit sudah terkunci</p>
         </div>
@@ -176,7 +177,7 @@ export function Home() {
             <span className="req__type" aria-hidden="true"><Bt t={o.bloodType} rh={o.rhesus} /></span>
             <span className="req__body">
               <span className="req__title">{o.hospitalName}</span>
-              <span className="req__meta"><span className="req__comp">{o.component}</span> · {F.km(o.ticket.distanceKm)} · stok {o.urgency.stockRemaining} unit · butuh {o.urgency.donorsNeeded}</span>
+              <span className="req__meta"><span className="req__comp">{o.component}</span> · {F.km(o.ticket.distanceKm)}{o.urgency.stockRemaining == null ? '' : ` · stok ${o.urgency.stockRemaining} unit`} · butuh {o.urgency.donorsNeeded}</span>
               <span className="visually-hidden">Golongan {F.btText(o.bloodType, o.rhesus)}.</span>
             </span>
             <span className="req__side"><UrgBadge level={o.urgency.level} /><span className="req__age"><Rel at={o.ticket.sentAt} /></span></span>
@@ -243,7 +244,10 @@ export function Notifications() {
     finally { setBusyAll(false); }
   };
   // Tidak menunggu: navigasi jalan terus, kegagalan tandai-baca tidak penting bagi pengguna.
-  const markOne = id => { notificationsService.markRead(id).catch(() => {}); };
+  const markOne = async id => {
+    try { await notificationsService.markRead(id); }
+    catch (e) { toast(e.message, { type: 'error' }); }
+  };
 
   const header = (unread) => (
     <header className="head">
@@ -324,7 +328,7 @@ function SevenFields({ v }) {
       <div className="kv__row"><dt>Rhesus</dt><dd>{v.rhesus === '+' ? 'Positif (+)' : 'Negatif (−)'}</dd></div>
       <div className="kv__row"><dt>Komponen</dt><dd>{compLabel(v.component)}</dd></div>
       <div className="kv__row"><dt>Rumah sakit</dt><dd>{v.hospitalName}</dd></div>
-      <div className="kv__row"><dt>Kontak</dt><dd><a href={F.tel(v.hospitalPhone)}>{F.phone(v.hospitalPhone)}</a></dd></div>
+      {v.hospitalPhone && <div className="kv__row"><dt>Kontak</dt><dd><a href={F.tel(v.hospitalPhone)}>{F.phone(v.hospitalPhone)}</a></dd></div>}
       <div className="kv__row"><dt>Lokasi</dt><dd>{v.hospitalAddress}<span className="sub">{F.km(v.ticket.distanceKm)} dari lokasimu</span>
         <span className="linkrow"><a className="btn" href={F.mapUrl(v.hospitalLat, v.hospitalLng)} target="_blank" rel="noopener noreferrer"><Icon name="map" className="icon--sm" />Buka peta</a></span></dd></div>
     </dl>
@@ -336,7 +340,7 @@ function UrgencyBlock({ v }) {
     <section className={`urg urg--${u.level}`} aria-label="Urgensi">
       <div className="urg__head"><UrgBadge level={u.level} /><span className="urg__note">{SD.URGENCY[u.level].desc}</span></div>
       <div className="urg__nums">
-        <div className="urg__cell"><p className="urg__num">{u.stockRemaining}<small>unit</small></p><p className="urg__label">Sisa stok di rumah sakit</p></div>
+        {u.stockRemaining != null && <div className="urg__cell"><p className="urg__num">{u.stockRemaining}<small>unit</small></p><p className="urg__label">Sisa stok di rumah sakit</p></div>}
         <div className="urg__cell"><p className="urg__num">{u.donorsNeeded}<small>orang</small></p><p className="urg__label">Pendonor dibutuhkan</p>
           <span className="units"><span className="units__slots" aria-hidden="true">{Array.from({ length: Math.min(u.donorsNeeded, 12) }, (_, i) => <span key={i} className={'units__slot' + (i < u.donorsLocked ? ' units__slot--on' : '')} />)}</span><span className="units__text">{u.donorsLocked}/{u.donorsNeeded} terkunci</span></span></div>
       </div>
@@ -372,7 +376,7 @@ export function Offer() {
   }
   return (
     <>
-      <TopNav back={P()} title="Tawaran tiket" meta={t.code} />
+      <TopNav back={P()} title="Tawaran tiket" meta={t.code || ''} />
       <main id="main" className="page">
         <article className="docket docket--lg">
           <Stub v={v} big />
@@ -538,7 +542,7 @@ export function Commit() {
   const arriveBy = now + SD.DEFAULTS.arrivalWindowMin * 60000;
   return (
     <>
-      <TopNav back={P()} title="Konfirmasi komitmen" meta={t.code} />
+      <TopNav back={P()} title="Konfirmasi komitmen" meta={t.code || ''} />
       <main id="main" className="page">
         <div className="stack-3">
           <span className="okmark okmark--pop" aria-hidden="true"><Icon name="check" /></span>
@@ -548,9 +552,9 @@ export function Commit() {
         <article className="docket">
           <Stub v={v} />
           <div className="docket__body"><div>
-            <p className="docket__kicker">Tiket {t.code} · Gelombang {t.waveNumber}</p>
+            <p className="docket__kicker">{ticketLabel(t.code)} · Gelombang {t.waveNumber}</p>
             <h2 className="docket__title">{v.hospitalName}</h2>
-            <p className="docket__sub">{compLabel(v.component)} · {F.btText(v.bloodType, v.rhesus)} · {SD.URGENCY[v.urgency.level].label.toLowerCase()} · stok {v.urgency.stockRemaining} unit · butuh {v.urgency.donorsNeeded}</p>
+            <p className="docket__sub">{compLabel(v.component)} · {F.btText(v.bloodType, v.rhesus)} · {SD.URGENCY[v.urgency.level].label.toLowerCase()}{v.urgency.stockRemaining == null ? '' : ` · stok ${v.urgency.stockRemaining} unit`} · butuh {v.urgency.donorsNeeded}</p>
           </div></div>
         </article>
         <div className="window">
@@ -560,7 +564,7 @@ export function Commit() {
         </div>
         <div className="contact">
           <a className="contact__row" href={F.mapUrl(v.hospitalLat, v.hospitalLng)} target="_blank" rel="noopener noreferrer"><Icon name="pin" className="icon--sm" /><span>{v.hospitalAddress}<span className="contact__sub">{F.km(t.distanceKm)} dari lokasimu · buka peta</span></span><Icon name="external" className="icon--sm" /></a>
-          <a className="contact__row" href={F.tel(v.hospitalPhone)}><Icon name="phone" className="icon--sm" /><span>{F.phone(v.hospitalPhone)}<span className="contact__sub">Kontak rumah sakit</span></span><Icon name="chev" className="icon--sm" /></a>
+          {v.hospitalPhone && <a className="contact__row" href={F.tel(v.hospitalPhone)}><Icon name="phone" className="icon--sm" /><span>{F.phone(v.hospitalPhone)}<span className="contact__sub">Kontak rumah sakit</span></span><Icon name="chev" className="icon--sm" /></a>}
         </div>
         <label className="check" htmlFor="agree"><input type="checkbox" id="agree" checked={agree} onChange={e => setAgree(e.target.checked)} /><span>Saya bersedia datang ke {v.hospitalName} dalam jendela waktu ini.</span></label>
         <p className="edu">Kalau ternyata tidak bisa datang, batalkan saja dari tiket — supaya kami bisa mencari pengganti.</p>
@@ -673,7 +677,7 @@ export function Ticket() {
           <Stub v={v} />
           <div className="docket__body">
             <div>
-              <p className="docket__kicker">Tiket {t.code} · Gelombang {t.waveNumber}</p>
+              <p className="docket__kicker">{ticketLabel(t.code)} · Gelombang {t.waveNumber}</p>
               <h1 className="docket__title">{v.hospitalName}</h1>
               <p className="docket__sub">{compLabel(v.component)} · {F.btText(v.bloodType, v.rhesus)} · {v.urgency.donorsLocked} dari {v.urgency.donorsNeeded} unit sudah terkunci</p>
             </div>
@@ -698,7 +702,7 @@ export function Ticket() {
     hero = (
       <div className="stack-3"><span className="okmark okmark--blood" aria-hidden="true"><Icon name="alert" /></span>
         <h1 className="ptitle">Kamu tercatat tidak hadir</h1>
-        <p className="lead">Jadwal pada tiket {t.code} tidak didatangi sampai {F.time(t.arrivalDeadline)}, jadi Trust Score turun {SD.DEFAULTS.noShowPenalty} poin. Skormu sekarang <b className="num">{s.donor.trustScore}</b> ({SD.trustLabel(s.donor.trustScore)}).</p>
+        <p className="lead">Jadwal pada {ticketLabel(t.code)} tidak didatangi sampai {F.time(t.arrivalDeadline)}, jadi Trust Score turun {SD.DEFAULTS.noShowPenalty} poin. Skormu sekarang <b className="num">{s.donor.trustScore}</b> ({SD.trustLabel(s.donor.trustScore)}).</p>
         <p className="edu">Lain kali, kalau berhalangan, batalkan saja dari tiket — tanpa penalti — supaya rumah sakit bisa mencari pengganti lebih cepat.</p>
         <Link className="section__link" href={P('/profil', 'skor=1')} style={{ width: 'fit-content' }}>Cara kerja skor</Link></div>
     );
@@ -736,7 +740,7 @@ export function Ticket() {
   }
   return (
     <>
-      <TopNav back={P('/riwayat')} title="Tiket" meta={t.code} />
+      <TopNav back={P('/riwayat')} title="Tiket" meta={t.code || ''} />
       <main id="main" className="page">
         {hero}
         <section className="psec" aria-labelledby="st-title"><h2 className="psec__title" id="st-title">Status</h2><Steps model={model} /></section>
@@ -744,7 +748,7 @@ export function Ticket() {
           <h2 className="psec__title" id="rs-title">{v.hospitalName}</h2>
           <div className="contact">
             <a className="contact__row" href={F.mapUrl(v.hospitalLat, v.hospitalLng)} target="_blank" rel="noopener noreferrer"><Icon name="pin" className="icon--sm" /><span>{v.hospitalAddress}<span className="contact__sub">{F.km(t.distanceKm)} dari lokasimu · buka peta</span></span><Icon name="external" className="icon--sm" /></a>
-            <a className="contact__row" href={F.tel(v.hospitalPhone)}><Icon name="phone" className="icon--sm" /><span>{F.phone(v.hospitalPhone)}<span className="contact__sub">Telepon rumah sakit</span></span><Icon name="chev" className="icon--sm" /></a>
+            {v.hospitalPhone && <a className="contact__row" href={F.tel(v.hospitalPhone)}><Icon name="phone" className="icon--sm" /><span>{F.phone(v.hospitalPhone)}<span className="contact__sub">Telepon rumah sakit</span></span><Icon name="chev" className="icon--sm" /></a>}
           </div>
         </section>
         {t.state === 'locked' ? <>
@@ -817,7 +821,7 @@ export function History() {
                   <li key={t.id}><Link className="item" href={href}>
                     <DateBox at={t.sentAt} />
                     <span className="item__body"><span className="item__title">{v.hospitalName}</span>
-                      <span className="item__meta">{v.component} · {F.btText(v.bloodType, v.rhesus)} · {t.code} · {F.date(t.sentAt)}</span></span>
+                      <span className="item__meta">{v.component} · {F.btText(v.bloodType, v.rhesus)} · {t.code || 'Tiket'} · {F.date(t.sentAt)}</span></span>
                     <span className="item__side"><StateBadge state={t.state} /></span>
                   </Link></li>
                 );
@@ -849,10 +853,11 @@ function BtPicker({ bt, rh, onChange }) {
 /* Daftar kecamatan jarang berubah: dimuat sekali per sesi halaman. */
 let districtsCache = null;
 function DistrictOptions() {
-  const { data } = useQuery(async () => {
+  const { data, error } = useQuery(async () => {
     if (!districtsCache) districtsCache = await donorService.districts();
     return districtsCache;
   }, []);
+  if (error) return <option value="" disabled>Daftar kecamatan gagal dimuat. Muat ulang halaman.</option>;
   if (!data) return <option value="" disabled>Memuat kecamatan…</option>;
   return data.map(d => <option key={d[0]} value={d[0]}>{d[0]}</option>);
 }
@@ -903,8 +908,10 @@ export function Profile() {
     if (ok) toast('Golongan darah diperbarui.');
   }
   async function logout() {
-    const ok = await modal({ title: 'Keluar dari akun?', text: 'Kamu tidak menerima tiket di perangkat ini sampai masuk lagi.', confirmLabel: 'Keluar', tone: 'danger', busyLabel: 'Keluar',
-      onConfirm: async () => { await donorService.logout(); } });
+    const ok = await modal({
+      title: 'Keluar dari akun?', text: 'Kamu tidak menerima tiket di perangkat ini sampai masuk lagi.', confirmLabel: 'Keluar', tone: 'danger', busyLabel: 'Keluar',
+      onConfirm: async () => { await donorService.logout(); }
+    });
     if (ok) { await reloadMe(); router.push(P('/masuk')); }
   }
   return (
@@ -1046,20 +1053,12 @@ export function Register() {
   const router = useRouter();
   const { reloadMe } = useDonor();
   const [taken, setTaken] = useState({}); // nomor → true/false hasil cek server
-  const otpToken = useRef(null);
-  const [f, setF] = useState({ name: '', phone: '', otp: '', pw: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', pw: '' });
   const [touched, setTouched] = useState({});
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpErr, setOtpErr] = useState('');
-  const [cooldown, setCooldown] = useState(0);
   const [showPw, setShowPw] = useState(false);
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const id = setTimeout(() => setCooldown(c => c - 1), 1000);
-    return () => clearTimeout(id);
-  }, [cooldown]);
   const phoneDigits = f.phone.replace(/\D/g, '').replace(/^62/, '0');
   const phoneOk = /^08\d{8,11}$/.test(phoneDigits);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim());
   // Cek nomor terdaftar ke server, ditunda 400 ms setelah berhenti mengetik.
   useEffect(() => {
     if (!phoneOk || phoneDigits in taken) return;
@@ -1072,47 +1071,36 @@ export function Register() {
   }, [phoneDigits, phoneOk, taken]);
   const errs = {
     name: f.name.trim().length >= 3 ? '' : 'Nama minimal 3 huruf.',
+    email: emailOk ? '' : 'Masukkan alamat email yang valid.',
     phone: !phoneOk ? 'Gunakan nomor HP Indonesia, mis. 0812 3456 7890.' : taken[phoneDigits] ? 'Nomor ini sudah terdaftar. Silakan masuk.' : '',
-    otp: otpErr || (!otpSent ? 'Kirim kode verifikasi dulu.' : /^\d{4}$/.test(f.otp.trim()) ? '' : 'Masukkan 4 digit kode.'),
     pw: f.pw.length >= 8 ? '' : 'Kata sandi minimal 8 karakter.'
   };
   const bad = Object.values(errs).some(Boolean);
-  const set = (k, v) => { setF(x => ({ ...x, [k]: v })); if (k === 'otp' || k === 'phone') { setOtpErr(''); otpToken.current = null; } };
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const blur = k => setTouched(t => ({ ...t, [k]: true }));
   const Err = ({ k }) => touched[k] && errs[k] ? <p className="field__error">{errs[k]}</p> : null;
   return (
     <>
       <TopNav back={P('/onboarding')} title="Daftar sebagai pendonor" meta="1 dari 3" />
       <main id="main" className="page">
-        <p className="lead">Cukup nama, nomor HP, dan kata sandi. Data kesehatan diisi di langkah berikutnya.</p>
+        <p className="lead">Cukup nama, email, nomor HP, dan kata sandi. Data kesehatan diisi di langkah berikutnya.</p>
         <form className="form" noValidate onSubmit={e => e.preventDefault()}>
           <div className="field"><label className="field__label" htmlFor="rg-name">Nama lengkap</label>
             <input className="input" id="rg-name" autoComplete="name" placeholder="Sesuai KTP" value={f.name} aria-invalid={!!(touched.name && errs.name)} onChange={e => set('name', e.target.value)} onBlur={() => blur('name')} /><Err k="name" /></div>
+          <div className="field"><label className="field__label" htmlFor="rg-email">Email</label>
+            <input className="input" id="rg-email" type="email" autoComplete="email" placeholder="nama@email.com" value={f.email} aria-invalid={!!(touched.email && errs.email)} onChange={e => set('email', e.target.value)} onBlur={() => blur('email')} /><Err k="email" /></div>
           <div className="field"><label className="field__label" htmlFor="rg-phone">Nomor HP</label>
-            <div className="inline">
-              <input className="input" id="rg-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08xx xxxx xxxx" value={f.phone} aria-invalid={!!(touched.phone && errs.phone)} onChange={e => set('phone', e.target.value)} onBlur={() => blur('phone')} />
-              <BusyButton className="btn" style={{ minHeight: 44 }} disabled={!!errs.phone || cooldown > 0} busyLabel="Mengirim" onClick={async () => {
-                const code = await donorService.requestOtp(phoneDigits);
-                setOtpSent(true); setCooldown(30);
-                if (code) toast(`Kode verifikasi: ${code}`, { type: 'info', title: 'Mode demo — SMS tidak dikirim', timeout: 7000 });
-                else toast('Kode verifikasi dikirim lewat SMS.', { type: 'info' });
-                setTimeout(() => { const el = document.getElementById('rg-otp'); if (el) el.focus(); }, 50);
-              }}>{cooldown > 0 ? `Kirim ulang ${cooldown}` : otpSent ? 'Kirim ulang' : 'Kirim kode'}</BusyButton>
-            </div>
-            <p className="field__hint">Kode verifikasi dikirim lewat SMS.</p><Err k="phone" /></div>
-          {otpSent && <div className="field"><label className="field__label" htmlFor="rg-otp">Kode verifikasi</label>
-            <input className="input num" id="rg-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={4} placeholder="4 digit" style={{ letterSpacing: '0.3em', fontWeight: 700 }}
-              value={f.otp} aria-invalid={!!(touched.otp && errs.otp)} onChange={e => set('otp', e.target.value)} onBlur={() => blur('otp')} /><Err k="otp" /></div>}
+            <input className="input" id="rg-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08xx xxxx xxxx" value={f.phone} aria-invalid={!!(touched.phone && errs.phone)} onChange={e => set('phone', e.target.value)} onBlur={() => blur('phone')} />
+            <Err k="phone" /></div>
           <div className="field"><label className="field__label" htmlFor="rg-pw">Kata sandi</label>
             <div className="pwwrap"><input className="input" id="rg-pw" type={showPw ? 'text' : 'password'} autoComplete="new-password" placeholder="Minimal 8 karakter" value={f.pw} aria-invalid={!!(touched.pw && errs.pw)} onChange={e => set('pw', e.target.value)} onBlur={() => blur('pw')} />
               <button className="iconbtn" type="button" aria-label={showPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'} onClick={() => setShowPw(x => !x)}><Icon name="eye" className="icon--sm" /></button></div><Err k="pw" /></div>
-          <BusyButton type="submit" className="btn btn--primary btn--lg btn--block" disabled={bad} busyLabel="Memverifikasi" min={600} onClick={async () => {
-            if (!otpToken.current) otpToken.current = await donorService.verifyOtp(phoneDigits, f.otp.trim());
-            if (!otpToken.current) { setOtpErr('Kode tidak cocok. Periksa lagi atau kirim ulang.'); setTouched(t => ({ ...t, otp: true })); return false; }
+          <BusyButton type="submit" className="btn btn--primary btn--lg btn--block" disabled={bad} busyLabel="Membuat akun" min={600} onClick={async () => {
             try {
-              await donorService.register({ name: f.name.trim(), phone: phoneDigits, password: f.pw, otpToken: otpToken.current });
+              await donorService.register({ name: f.name.trim(), email: f.email.trim(), phone: phoneDigits, password: f.pw });
             } catch (e) {
               // Tampilkan error validasi Laravel (422) di field yang sesuai.
+              if (e.errors && e.errors.email) { setTouched(t => ({ ...t, email: true })); return false; }
               if (e.errors && e.errors.phone) { setTaken(x => ({ ...x, [phoneDigits]: true })); setTouched(t => ({ ...t, phone: true })); return false; }
               throw e;
             }
@@ -1175,9 +1163,9 @@ export function Setup() {
             <p className="field__hint">Minimal 45 kg untuk mendonor. Petugas tetap menimbang ulang di lokasi.</p></div>
           <div className="field"><label className="field__label" htmlFor="su-dist">Lokasi (kecamatan, {CITY})</label>
             <Select id="su-dist" value={st.dist} onChange={v => set('dist', v)}><option value="">Pilih kecamatan</option><DistrictOptions /></Select>
-            <BusyButton className="btn" style={{ width: 'fit-content' }} busyLabel="Mencari lokasi" onClick={async () => {
+            {!USE_BACKEND && <BusyButton className="btn" style={{ width: 'fit-content' }} busyLabel="Mencari lokasi" onClick={async () => {
               await SD.wait(700); set('dist', 'Coblong'); toast('Lokasi terdeteksi: Kec. Coblong (simulasi GPS).', { type: 'info' });
-            }}><Icon name="target" className="icon--sm" /><span className="btn__label">Pakai lokasi saya</span></BusyButton>
+            }}><Icon name="target" className="icon--sm" /><span className="btn__label">Pakai lokasi saya</span></BusyButton>}
             <Err k="dist" /></div>
           <div className="avail" style={{ padding: 'var(--s-3) var(--s-4)', border: '1px solid var(--line)', borderRadius: 'var(--r-2)' }}>
             <div className="avail__text"><span className="avail__label" id="su-av">Siap mendonor</span><span className="avail__hint">Bisa dimatikan kapan saja dari beranda.</span></div>
@@ -1259,7 +1247,7 @@ export function Login() {
   const router = useRouter();
   const { reloadMe } = useDonor();
   const [demo] = useState(() => donorService.demoAccount());
-  const [ph, setPh] = useState('');
+  const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -1268,24 +1256,24 @@ export function Login() {
       <a className="brandline" href="/" style={{ textDecoration: 'none', width: 'fit-content' }}><span className="brandmark" aria-hidden="true" /><span className="brandname">SIAGADARAH</span></a>
       <div className="stack-2"><h1 className="ptitle">Masuk</h1><p className="lead">Untuk menerima dan menjawab tiket darurat di sekitarmu.</p></div>
       <form className="form" noValidate onSubmit={e => e.preventDefault()}>
-        <div className="field"><label className="field__label" htmlFor="lg-phone">Nomor HP</label>
-          <input className="input" id="lg-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08xx xxxx xxxx" value={ph} aria-invalid={!!err} onChange={e => setPh(e.target.value)} /></div>
+        <div className="field"><label className="field__label" htmlFor="lg-email">Email</label>
+          <input className="input" id="lg-email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} aria-invalid={!!err} onChange={e => setEmail(e.target.value)} /></div>
         <div className="field"><label className="field__label" htmlFor="lg-pw">Kata sandi</label>
           <div className="pwwrap"><input className="input" id="lg-pw" type={showPw ? 'text' : 'password'} autoComplete="current-password" value={pw} aria-invalid={!!err} onChange={e => setPw(e.target.value)} />
             <button className="iconbtn" type="button" aria-label={showPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'} onClick={() => setShowPw(x => !x)}><Icon name="eye" className="icon--sm" /></button></div>
           {err && <p className="field__error" role="alert">{err}</p>}</div>
         <BusyButton type="submit" className="btn btn--primary btn--lg btn--block" busyLabel="Masuk" min={450} onClick={async () => {
           setErr('');
-          if (!ph.trim() || !pw) { setErr('Isi nomor HP dan kata sandi.'); return false; }
-          try { await donorService.login(ph, pw); }
+          if (!email.trim() || !pw) { setErr('Isi email dan kata sandi.'); return false; }
+          try { await donorService.login(email, pw); }
           catch (x) { if (x.status === 0 || x.status >= 500) throw x; setErr(SD.errText(x)); return false; }
           await reloadMe();
           router.push(P());
         }}><span className="btn__label">Masuk</span></BusyButton>
       </form>
       <p className="small" style={{ textAlign: 'center' }}>Belum punya akun? <Link href={P('/onboarding')}>Daftar sebagai pendonor</Link></p>
-      {demo && <div className="hintbox"><span>Akun demo: <b>{F.phone(demo.phone)}</b> · sandi <b>donor123</b></span>
-        <button className="btn" type="button" style={{ width: 'fit-content', minHeight: 36 }} onClick={() => { setPh(F.phone(demo.phone)); setPw('donor123'); }}>Isi otomatis</button></div>}
+      {demo && <div className="hintbox"><span>Akun demo: <b>{demo.email}</b> · sandi <b>donor123</b></span>
+        <button className="btn" type="button" style={{ width: 'fit-content', minHeight: 36 }} onClick={() => { setEmail(demo.email || ''); setPw('donor123'); }}>Isi otomatis</button></div>}
       <p className="small" style={{ textAlign: 'center' }}><a href="/rs/masuk/">Masuk sebagai petugas RS / UTD</a></p>
     </main>
   );

@@ -151,7 +151,7 @@ import { SD } from './core.js';
       /* --- Pendonor bernama ---------------------------------------------- */
       const P = {};
       NAMED_DONORS.forEach(n => {
-        const u = E.addUser({ role: 'donor', name: n.name, phone: n.phone, password: 'donor123', createdAt: dateIso(n.created), demo: n.key === 'ayu' });
+        const u = E.addUser({ role: 'donor', name: n.name, email: `${n.key}@donor.demo`, phone: n.phone, password: 'donor123', createdAt: dateIso(n.created), demo: n.key === 'ayu' });
         const noShows = n.key === 'fajar' ? 0 : (n.noShows || 0);
         E.addDonor({
           userId: u.id, bloodType: n.bt, rhesus: n.rh, dob: n.dob, gender: n.g, weightKg: n.w,
@@ -190,7 +190,7 @@ import { SD } from './core.js';
           ? monthStart + rnd() * Math.max(DAY, T - monthStart - HOUR)
           : new Date('2025-01-10T00:00:00+07:00').getTime() + rnd() * (monthStart - new Date('2025-01-10T00:00:00+07:00').getTime() - DAY);
         const age = 18 + Math.floor(rnd() * 40);
-        const u = E.addUser({ role: 'donor', name, phone, password: 'donor123', createdAt: iso(created) });
+        const u = E.addUser({ role: 'donor', name, email: `donor${i + 1}@siagadarah.demo`, phone, password: 'donor123', createdAt: iso(created) });
         E.addDonor({
           userId: u.id, bloodType: bt, rhesus: rh,
           dob: `${new Date(T).getFullYear() - age}-${String(1 + Math.floor(rnd() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rnd() * 28)).padStart(2, '0')}`,
