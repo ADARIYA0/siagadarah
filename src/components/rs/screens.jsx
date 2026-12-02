@@ -170,7 +170,7 @@ function BackendDashboard({ response }) {
   const arrived = count('arrived');
   return (
     <>
-      <Topbar title="Dashboard" actions={<Updated data={response} />} />
+      <Topbar title="Dashboard" actions={<><Updated data={response} /><NewBtn /></>} />
       <main className="content" id="main">
         <section className="stats" aria-label="Ringkasan permintaan dari API">
           <div className="stat"><p className="stat__label">Permintaan aktif di halaman</p><p className="stat__value num">{active}</p>
@@ -297,7 +297,42 @@ export function Dashboard() {
 
 /* ---- Permintaan (daftar + konfirmasi kedatangan H06) ------------------ */
 const listState = { tab: 'aktif', q: '' };
-export function RequestList() {
+function BackendRequestList() {
+  const { data: response, error, reload } = useQuery(() => rsService.requests(), [], { poll: LIVE });
+  if (!response) return error ? <LoadError title="Permintaan" error={error} onRetry={reload} /> : <Loading title="Permintaan" />;
+  const rows = response.data;
+  const total = Number.isFinite(response.meta?.total) ? response.meta.total : null;
+  return (
+    <>
+      <Topbar title="Permintaan" actions={<NewBtn />} />
+      <main className="content" id="main">
+        <section className="panel" aria-labelledby="nakes-req-title">
+          <div className="panel__head"><div><h2 className="panel__title" id="nakes-req-title">Permintaan darah</h2>
+            <p className="panel__meta">{rows.length} dimuat{total === null ? '' : ` dari ${total} permintaan`}. Data dan aksi mengikuti endpoint nakes yang tersedia.</p></div></div>
+          {rows.length ? (
+            <div className="table-scroll"><table className="data">
+              <thead><tr><th scope="col">Dibuat</th><th scope="col">Golongan / Rh</th><th scope="col">Unit</th><th scope="col">Status</th><th scope="col">OTW / tiba</th><th scope="col">Lokasi</th><th scope="col"><span className="visually-hidden">Aksi</span></th></tr></thead>
+              <tbody>{rows.map(row => (
+                <tr key={row.id}>
+                  <td className="cell-muted">{row.created_at ? F.dateShort(row.created_at) : '—'}</td>
+                  <td className="cell-strong">{[row.blood_type, row.rhesus].filter(Boolean).join(' · ') || '—'}</td>
+                  <td className="num">{Number.isFinite(row.requested_units) ? row.requested_units : '—'}</td>
+                  <td>{row.status === 'active' ? 'Aktif' : (row.status || '—')}</td>
+                  <td className="num">{row.counts && Number.isFinite(row.counts.otw) && Number.isFinite(row.counts.arrived) ? `${row.counts.otw} / ${row.counts.arrived}` : '—'}</td>
+                  <td>{row.hospital_location?.text || 'Lokasi tidak dikirim'}</td>
+                  <td><Link className="btn btn-row" href={R('/permintaan/detail', 'id=' + row.id)}>Detail</Link></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          ) : <Empty art="table" title="Belum ada permintaan" body="Belum ada permintaan darah yang dikirim untuk akun ini." action={<NewBtn />} />}
+        </section>
+        <p className="footnote">Komponen darah, stok, dan gelombang tidak tersedia pada kontrak API saat ini.</p>
+      </main>
+    </>
+  );
+}
+
+function DemoRequestList() {
   const { data, error, reload } = useQuery(async () => {
     const [all, locked] = await Promise.all([rsService.requests(), rsService.awaitingArrival()]);
     return { all, locked };
@@ -369,6 +404,10 @@ export function RequestList() {
   );
 }
 
+export function RequestList() {
+  return USE_BACKEND ? <BackendRequestList /> : <DemoRequestList />;
+}
+
 /* ---- H04 + H05 Detail permintaan -------------------------------------- */
 const prevTicketState = new Map();
 const TABS = [
@@ -379,7 +418,94 @@ const TABS = [
   ['no_show', 'Tidak hadir', t => t.state === 'no_show'],
   ['closed', 'Selesai lain', t => ['screened_failed', 'expired', 'cancelled'].includes(t.state)]
 ];
-export function RequestDetail() {
+function BackendRequestDetail() {
+  const modal = useModal();
+  const toast = useToast();
+  const id = useSearchParams().get('id');
+  const { data: request, error, reload } = useQuery(() => rsService.requestDetail(id), [id], { poll: LIVE });
+  const [code, setCode] = useState('');
+  const [saving, setSaving] = useState(false);
+  if (!id) return <><Topbar title="Detail permintaan" /><main className="content" id="main"><Empty art="search" title="ID permintaan tidak ditemukan" body="Buka detail dari daftar permintaan." action={<Link className="btn" href={R('/permintaan')}>Ke daftar permintaan</Link>} /></main></>;
+  if (request === undefined) return error ? <LoadError title="Detail permintaan" error={error} onRetry={reload} /> : <Loading title="Detail permintaan" />;
+  if (!request) return <><Topbar title="Detail permintaan" /><main className="content" id="main"><section className="panel"><Empty art="search" title="Permintaan tidak ditemukan" body="Permintaan tidak tersedia atau aksesnya ditolak." action={<Link className="btn" href={R('/permintaan')}>Ke daftar permintaan</Link>} /></section></main></>;
+
+  const row = request.request || request;
+  const counts = row.counts && !Array.isArray(row.counts) ? row.counts : {};
+  const arrived = Number.isFinite(row.arrived_units) ? row.arrived_units : Number.isFinite(counts.arrived) ? counts.arrived : null;
+  const units = Number.isFinite(row.requested_units) ? row.requested_units : null;
+  const canComplete = row.status === 'active' && arrived !== null && units !== null && arrived >= units;
+  async function confirmArrival(event) {
+    event.preventDefault();
+    if (!code.trim() || saving) return;
+    setSaving(true);
+    try {
+      await rsService.confirmArrival(id, code.trim());
+      setCode('');
+      await reload();
+      toast('Kode kedatangan berhasil dikonfirmasi.');
+    } catch (e) {
+      toast(SD.errText(e), { type: 'error' });
+    } finally { setSaving(false); }
+  }
+  async function closeRequest(action) {
+    const completing = action === 'complete';
+    const ok = await modal({
+      title: completing ? 'Selesaikan permintaan?' : 'Batalkan permintaan?',
+      text: completing ? 'Permintaan akan ditandai selesai.' : 'Permintaan aktif akan dibatalkan.',
+      confirmLabel: completing ? 'Selesaikan' : 'Batalkan',
+      tone: completing ? undefined : 'danger',
+      busyLabel: completing ? 'Menyelesaikan' : 'Membatalkan',
+      onConfirm: () => completing ? rsService.completeRequest(id) : rsService.cancelRequest(id)
+    });
+    if (ok) {
+      await reload();
+      toast(completing ? 'Permintaan selesai.' : 'Permintaan dibatalkan.', { type: 'info' });
+    }
+  }
+  return (
+    <>
+      <Topbar title={`Permintaan ${row.blood_type || ''} ${row.rhesus || ''}`.trim()} meta={<Link href={R('/permintaan')} className="panel__link">Kembali ke daftar</Link>} />
+      <main className="content" id="main">
+        <section className="panel" aria-labelledby="nakes-detail-title">
+          <div className="panel__head"><div><h2 className="panel__title" id="nakes-detail-title">Ringkasan permintaan</h2><p className="panel__meta">ID {row.id || id} · dibuat {row.created_at ? F.dt(row.created_at) : 'waktu tidak tersedia'}</p></div>
+            <span className="badge badge--normal">{row.status || 'Status tidak tersedia'}</span></div>
+          <div className="panel__body">
+            <dl className="kv">
+              <div className="kv__row"><dt>Golongan darah</dt><dd>{row.blood_type || '—'} · {row.rhesus || '—'}</dd></div>
+              <div className="kv__row"><dt>Unit diminta</dt><dd>{units === null ? '—' : units}</dd></div>
+              <div className="kv__row"><dt>Unit pendonor tiba</dt><dd>{arrived === null ? 'Tidak dikirim API' : arrived}</dd></div>
+              <div className="kv__row"><dt>Urgensi</dt><dd>{row.urgency || '—'}</dd></div>
+              <div className="kv__row"><dt>Lokasi</dt><dd>{row.hospital_location?.text || 'Tidak dikirim API'}</dd></div>
+            </dl>
+          </div>
+        </section>
+        {row.status === 'active' && (
+          <>
+            <section className="panel" aria-labelledby="confirm-arrival-title">
+              <div className="panel__head"><div><h2 className="panel__title" id="confirm-arrival-title">Konfirmasi kedatangan pendonor</h2>
+                <p className="panel__meta">Masukkan kode dari QR pendonor. API menerima satu kode per konfirmasi.</p></div></div>
+              <form className="panel__body form-panel" onSubmit={confirmArrival}>
+                <div className="field"><label className="field__label" htmlFor="arrival-code">Kode QR</label><input className="input" id="arrival-code" autoComplete="off" value={code} onChange={event => setCode(event.target.value)} required /></div>
+                <button className="btn btn--primary" type="submit" disabled={saving}>{saving ? 'Memproses…' : 'Konfirmasi tiba'}</button>
+              </form>
+            </section>
+            <section className="panel">
+              <div className="panel__body stack-3">
+                <p className="panel__meta">{arrived === null || units === null ? 'Jumlah kedatangan tidak tersedia; penyelesaian hanya dapat dilakukan setelah backend mengirim jumlah tiba dan unit diminta.' : `${arrived} dari ${units} unit tiba.`}</p>
+                <div className="cell-actions">
+                  <button className="btn btn--danger" type="button" onClick={() => closeRequest('cancel')}>Batalkan permintaan</button>
+                  <button className="btn btn--primary" type="button" disabled={!canComplete} title={canComplete ? undefined : 'Selesaikan setelah semua unit yang diminta tiba.'} onClick={() => closeRequest('complete')}>Selesaikan permintaan</button>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+
+function DemoRequestDetail() {
   const modal = useModal();
   const toast = useToast();
   const id = useSearchParams().get('id');
@@ -569,6 +695,93 @@ export function RequestDetail() {
   );
 }
 
+export function RequestDetail() {
+  return USE_BACKEND ? <BackendRequestDetail /> : <DemoRequestDetail />;
+}
+
+function BackendNewRequest() {
+  const router = useRouter();
+  const toast = useToast();
+  const [values, setValues] = useState({ blood_type: 'O', rhesus: 'negative', requested_units: 1, urgency: 'urgent', hospital_location_text: '', latitude: '', longitude: '' });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
+  async function submit(event) {
+    event.preventDefault();
+    if (saving) return;
+    setError('');
+    if (!values.hospital_location_text.trim() || values.latitude === '' || values.longitude === '') {
+      setError('Isi lokasi dan koordinat rumah sakit/UTD.');
+      return;
+    }
+    const latitude = Number(values.latitude);
+    const longitude = Number(values.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      setError('Koordinat tidak valid.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await rsService.createRequest({
+        blood_type: values.blood_type,
+        rhesus: values.rhesus,
+        requested_units: Number(values.requested_units),
+        urgency: values.urgency,
+        hospital_location_text: values.hospital_location_text.trim(),
+        latitude,
+        longitude
+      });
+      const id = response?.data?.id;
+      if (id == null) throw new Error('API tidak mengembalikan ID permintaan pada data.id.');
+      toast('Permintaan berhasil dibuat.', { title: 'Permintaan dibuat' });
+      router.push(R('/permintaan/detail', 'id=' + id));
+    } catch (e) {
+      setError(e.errors ? Object.values(e.errors).flat()[0] : e.message || SD.errText(e));
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <Topbar title="Buat permintaan darah" meta={<Link href={R('/permintaan')} className="panel__link">Permintaan</Link>} />
+      <main className="content" id="main">
+        <div className="alert alert--info"><Icon name="info" className="alert__icon" /><div className="alert__body">
+          <p className="alert__title">Form mengikuti kontrak API nakes</p>
+          <p className="alert__text">API belum menerima komponen darah, stok, kontak, jumlah pendonor, atau tenggat. Data tersebut tidak ditampilkan atau dikirim.</p>
+        </div></div>
+        <section className="panel">
+          <div className="panel__head"><div><h2 className="panel__title">Rincian kebutuhan darah</h2><p className="panel__meta">Field dikirim sesuai contoh request `POST /nakes/requests`.</p></div></div>
+          <form className="panel__body form-panel stack-4" onSubmit={submit}>
+            <div className="fgrid">
+              <div className="field"><label className="field__label" htmlFor="api-blood-type">Golongan darah</label>
+                <Select id="api-blood-type" value={values.blood_type} onChange={value => set('blood_type', value)}>{SD.BLOOD_TYPES.map(type => <option key={type} value={type}>{type}</option>)}</Select></div>
+              <div className="field"><label className="field__label" htmlFor="api-rhesus">Rhesus</label>
+                <Select id="api-rhesus" value={values.rhesus} onChange={value => set('rhesus', value)}><option value="positive">Positif</option><option value="negative">Negatif</option></Select></div>
+              <div className="field"><label className="field__label" htmlFor="api-units">Jumlah unit</label>
+                <input className="input" id="api-units" type="number" min="1" step="1" required value={values.requested_units} onChange={event => set('requested_units', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="api-urgency">Urgensi</label>
+                <input className="input" id="api-urgency" value="urgent" readOnly aria-describedby="api-urgency-hint" />
+                <p className="field__hint" id="api-urgency-hint">`urgent` adalah nilai yang dicontohkan dalam koleksi API.</p></div>
+              <div className="field full"><label className="field__label" htmlFor="api-location">Lokasi RS/UTD</label>
+                <input className="input" id="api-location" required value={values.hospital_location_text} onChange={event => set('hospital_location_text', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="api-latitude">Latitude</label>
+                <input className="input num" id="api-latitude" type="number" step="any" min="-90" max="90" required value={values.latitude} onChange={event => set('latitude', event.target.value)} /></div>
+              <div className="field"><label className="field__label" htmlFor="api-longitude">Longitude</label>
+                <input className="input num" id="api-longitude" type="number" step="any" min="-180" max="180" required value={values.longitude} onChange={event => set('longitude', event.target.value)} /></div>
+            </div>
+            {error && <p className="field__error" role="alert">{error}</p>}
+            <div className="form-actions"><Link href={R('/permintaan')} className="btn btn--quiet">Batal</Link>
+              <button className="btn btn--primary" type="submit" disabled={saving}>{saving ? 'Mengirim…' : 'Kirim permintaan'}</button></div>
+          </form>
+        </section>
+      </main>
+    </>
+  );
+}
+
+export function NewRequest() {
+  return USE_BACKEND ? <BackendNewRequest /> : <DemoNewRequest />;
+}
+
 /* ---- H03 Wizard buat permintaan --------------------------------------- */
 let wizStore = null;
 const STEPS = ['Kebutuhan', 'Urgensi', 'Kontak & lokasi', 'Review & kirim'];
@@ -594,7 +807,7 @@ function validateStep(w, i) {
   }
   return e;
 }
-export function NewRequest() {
+function DemoNewRequest() {
   const toast = useToast();
   const router = useRouter();
   const params = useSearchParams();

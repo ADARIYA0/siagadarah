@@ -217,9 +217,9 @@ Kolom "fungsi" = pemanggilan di front end yang akan diganti.
 
 | Method & URL | Fungsi | Body / Query | Respons |
 |---|---|---|---|
-| `POST /auth/login` | `login(face, id, pw)` | donor: `{ role: "donor", identifier: phone, password }`; nakes: `{ role: "nakes", email, password }`; admin: `{ email, password, device_name }` | `{ token, me: Me }` (admin response mengikuti kontrak backend di §3.5) |
+| `POST /auth/login` | `login(face, id, pw)` | `{ email, password, device_name }` (nakes collection; donor/admin also send a device name) | `{ token }`; load the user separately with `GET /me` |
 | `POST /auth/logout` | `logout(face)` | — | 204 |
-| `GET /me` | `me(face)` | Bearer token | Backend resource `{ data: User }`; RS dashboard additionally requires `staff` and `hospital` |
+| `GET /me` | `me(face)` | Bearer token | `{ data: User }`; the collection does not specify nakes staff/hospital profile fields |
 | `GET /auth/phone-available?phone=` | `phoneTaken(phone)` | — | `{ available: true }` |
 | `POST /auth/otp/request` | `requestOtp(phone)` | `{ phone }` | 204 (rate limit, mis. 3×/10 menit) |
 | `POST /auth/otp/verify` | `verifyOtp(phone, code)` | `{ phone, code }` | `{ verified: true, otpToken }` |
@@ -229,7 +229,7 @@ Kolom "fungsi" = pemanggilan di front end yang akan diganti.
 ```json
 { "user": User, "donor": Donor | null, "staff": Staff | null, "hospital": Hospital | null }
 ```
-Referensi backend saat ini untuk `GET /me` hanya mengembalikan `{ data: User }`; contoh respons nakes tidak menyertakan `staff` atau `hospital`. Shell RS memerlukan keduanya untuk menampilkan dashboard. Sesuai §3.5, backend saat ini belum menyediakan endpoint pengelolaan RS/UTD, sehingga profil tersebut perlu disediakan oleh endpoint backend sebelum dashboard RS dapat dimuat sepenuhnya.
+Koleksi Postman tidak menyertakan contoh response `GET /me` nakes. Front end memakai `data` sebagai user dan hanya menampilkan data profil RS/staf bila response benar-benar menyediakannya.
 Aturan login: akun nonaktif → 403 "Akun ini sedang dinonaktifkan. Hubungi admin platform."; nakes dengan RS nonaktif → 403 "Akun rumah sakit ini belum aktif. Hubungi admin platform."; nakes login memakai email; salah → 422 "Nomor HP atau kata sandi tidak cocok." (donor) / "Email atau kata sandi tidak cocok." (nakes).
 
 ### 3.2 Pendonor (`role:donor`, donorId = user yang login)
@@ -279,60 +279,45 @@ Aturan login: akun nonaktif → 403 "Akun ini sedang dinonaktifkan. Hubungi admi
 
 ### 3.4 Petugas RS / UTD (`role:nakes`, hospitalId = RS milik staf; jangan terima dari URL)
 
-Di fixture backend yang tersedia, daftar permintaan nakes memakai `GET /nakes/requests` dan respons paginator Laravel `{ data, links, meta }`, bukan bentuk ringkasan `GET /rs/dashboard` di bawah. Item yang dicontohkan memuat `blood_type`, `rhesus`, `requested_units`, `status`, `created_at`, `counts`, dan `hospital_location`; dashboard mode backend hanya menampilkan data ini dan tidak menampilkan metrik stok/gelombang yang tidak dikirim.
+Koleksi Postman mendokumentasikan endpoint nakes berikut. Fixture daftar permintaan menunjukkan paginator Laravel `{ data, links, meta }` dengan item yang memuat `blood_type`, `rhesus`, `requested_units`, `status`, `created_at`, `counts`, dan `hospital_location`. Koleksi tidak menyimpan contoh response untuk detail atau mutasi.
 
 | Method & URL | Fungsi | Body / Query | Respons |
 |---|---|---|---|
-| `GET /rs/dashboard` | `dashboard()` | — | `{ active: RequestView[], open: RequestView[], running: RequestView[], arrivedToday, waitingArrival, low: LowStock[], nearestEnd }` |
-| `GET /rs/requests` | `listRequests()` | — | `RequestView[]` |
-| `GET /rs/requests/active` | `activeRequests()` | — | `RequestView[]` (matching + terpenuhi hari ini) |
-| `GET /rs/requests/history` | `history(opt)` | `?days=&component=` | `RequestView[]` (status ≠ matching) |
-| `GET /rs/requests/open-count` | *(baru)* badge sidebar | — | `{ count }` jumlah permintaan `matching` |
-| `GET /rs/tickets/awaiting-arrival` | *(baru)* panel "Menunggu kedatangan" | — | `[{ t: RsTicketView, r: BloodRequest }]` — semua tiket `locked` di permintaan `matching` RS ini |
-| `POST /rs/requests` | `createRequest()` | `{ component, bloodType, rhesus, unitsNeeded, stockRemaining, donorsNeeded, urgencyLevel, deadline, contactPhone, address, openHours }` — **tolak field lain** | `{ request, wave }` (gelombang 1 langsung dikirim) |
-| `GET /rs/requests/{id}` | `requestDetail()` | — | `RequestDetail` |
-| `POST /rs/requests/{id}/waves` | `dispatchNextWave()` | — | `{ wave }` — 409 jika window sebelumnya masih jalan / request ditutup |
-| `POST /rs/requests/{id}/cancel` | `cancelRequest()` | `{ reason }` | `BloodRequest` |
-| `POST /rs/tickets/{id}/arrived` | `markArrived()` | — | `{ state }` |
-| `POST /rs/tickets/{id}/no-show` | `markNoShow()` | `{ reason }` | `{ state }` — 409 "Batas waktu kedatangan belum lewat." |
-| `GET /rs/stock` | `getStock()` | — | `Stock` |
-| `PUT /rs/stock` | `setStock()` | `{ component, key, value }` | `{ value }` |
-| `POST /rs/stock/adjust` | `updateStock()` | `{ component, key, delta }` | `{ value }` |
-| `GET /rs/stock/low` | `lowStock()` | — | `LowStock[]` |
-| `GET /rs/hospital` | `getHospital()` | — | `Hospital` |
-| `PATCH /rs/hospital` | `updateHospital()` | sebagian dari `{ name, kind, address, phone, openHours, unit, lat, lng }` | `Hospital` |
-| `GET /rs/staff` | `getStaff()` | — | `Staff[]` |
-| `POST /rs/staff` | `addStaff()` | `{ name, phone, email, position }` | `User` — **jangan pakai password default**, kirim undangan/atur password lewat link |
+| `GET /nakes/requests` | `requests()` / dashboard | — | Paginator `{ data, links, meta }` (fixture) |
+| `GET /nakes/requests/{request_id}` | `requestDetail(id)` | — | Tidak ada contoh response di collection |
+| `POST /nakes/requests` | `createRequest(input)` | `{ blood_type, rhesus, requested_units, urgency, hospital_location_text, latitude, longitude }` | 201; test collection membaca `data.id` |
+| `POST /nakes/requests/{request_id}/arrivals/confirm` | `confirmArrival(id, code)` | `{ code }` | Tidak ada contoh response di collection |
+| `POST /nakes/requests/{request_id}/complete` | `completeRequest(id)` | — | Tidak ada contoh response di collection |
+| `POST /nakes/requests/{request_id}/cancel` | `cancelRequest(id)` | — | Tidak ada contoh response di collection |
 
+Komponen darah, stok, gelombang, tidak hadir, pengaturan RS, dan staf tidak memiliki endpoint nakes di koleksi ini. UI backend tidak memanggil route lama `/rs/*` untuk fitur-fitur tersebut; menu terkait tidak tersedia sampai backend menyediakan kontraknya. Form permintaan hanya meminta field yang ada di body Postman; komponen darah dan informasi klinis lain tidak disimpan/dikirim.
+
+Fixture daftar permintaan (data contoh, bukan response example tersimpan di Postman):
 ```json
-// RequestView
-{ "req": BloodRequest, "hosp": Hospital,
-  "stats": { "locked": 2, "arrived": 1, "needed": 4, "noShow": 0, "tickets": 9, "waves": 1,
-             "counts": { "sent": 3, "opened": 2, "screened_ok": 0, "screened_failed": 1,
-                         "locked": 1, "arrived": 1, "no_show": 0, "cancelled": 1, "expired": 0 } },
-  "waves": Wave[],
-  "lastWave": WaveInfo | null,
-  "uiStatus": "running" }   // running | waiting | attention | locked_full | fulfilled | cancelled
-
-// WaveInfo
-{ "wave": Wave, "counts": {...}, "endsAt": "...", "running": true }
-// running = sekarang < endsAt DAN masih ada tiket sent/opened
-
-// RequestDetail = RequestView + :
-{ "waveInfos": WaveInfo[], "tickets": RsTicketView[], "canNext": true, "nextNumber": 2,
-  "creatorName": "Rina Kartika" }   // nama staf pembuat permintaan
-// 404 bila permintaan milik RS lain.
-
-// RsTicketView (petugas boleh melihat nama & HP pendonor)
-{ "id", "code", "state", "donorId", "donorName", "donorPhone", "distanceKm", "trustScore",
-  "waveNumber", "lastAt", "changedAt", "lockedAt", "arrivalDeadline", "responseDeadline",
-  "note", "cancelBy" }
-
-// LowStock
-{ "component": "TC", "key": "AB+", "value": 2, "threshold": 4, "crit": true }
+{
+  "data": [
+    {
+      "id": 1,
+      "blood_type": "O",
+      "rhesus": "negative",
+      "requested_units": 1,
+      "reserved_units": 0,
+      "arrived_units": 0,
+      "urgency": "urgent",
+      "hospital_location": {
+        "text": "RS Demo Jakarta Pusat",
+        "latitude": "-6.2000000",
+        "longitude": "106.8167000"
+      },
+      "status": "active",
+      "created_at": "2026-12-01T14:21:28.000000Z",
+      "counts": { "sent": 0, "opened": 0, "otw": 0, "arrived": 0 }
+    }
+  ],
+  "links": { "first": "...", "last": "...", "prev": null, "next": null },
+  "meta": { "current_page": 1, "last_page": 1, "per_page": 20, "total": 1 }
+}
 ```
-
-Aturan `uiStatus` untuk `matching`: slot penuh → `locked_full`; gelombang terakhir masih jalan → `running`; tidak jalan & sudah 3 gelombang → `attention`; selain itu `waiting`.
 
 ### 3.5 Admin (`role:admin`)
 

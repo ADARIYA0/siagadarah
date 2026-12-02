@@ -13,6 +13,7 @@ const NAV = [
   ['', 'dashboard', 'dash', 'Dashboard'], ['/permintaan', 'permintaan', 'list', 'Permintaan'],
   ['/stok', 'stok', 'box', 'Stok Darah'], ['/riwayat', 'riwayat', 'history', 'Riwayat'], ['/pengaturan', 'pengaturan', 'sliders', 'Pengaturan']
 ];
+const BACKEND_ROUTES = ['', '/permintaan', '/permintaan/detail', '/permintaan/baru'];
 const TITLE = { '': 'Dashboard', '/permintaan': 'Permintaan', '/permintaan/baru': 'Buat permintaan', '/permintaan/detail': 'Detail permintaan', '/stok': 'Stok darah', '/riwayat': 'Riwayat', '/pengaturan': 'Pengaturan', '/masuk': 'Masuk petugas' };
 
 export function useRsSub() {
@@ -79,7 +80,19 @@ export default function RsShell({ children }) {
   }
   if (redirect !== null) return null;
   if (isLogin) return <RsCtx.Provider value={ctx}><Suspense fallback={null}>{children}</Suspense></RsCtx.Provider>;
-  if ((!s.hospital || !s.staff) && sub !== '') {
+  if (USE_BACKEND && !BACKEND_ROUTES.includes(sub)) {
+    return (
+      <main className="auth" id="main">
+        <div className="auth__card">
+          <div className="auth__brand"><span className="mark" aria-hidden="true" /><span className="brand__name">SIAGADARAH</span></div>
+          <div><h1 className="auth__title">Fitur belum tersedia</h1>
+            <p className="auth__sub">Koleksi API nakes saat ini belum menyediakan endpoint untuk fitur ini. Halaman tidak mengirim permintaan ke endpoint yang belum didukung.</p></div>
+          <Link className="btn btn--primary" href={R()}>Kembali ke dashboard</Link>
+        </div>
+      </main>
+    );
+  }
+  if (!USE_BACKEND && (!s.hospital || !s.staff) && sub !== '') {
     return (
       <main className="auth" id="main">
         <div className="auth__card">
@@ -110,7 +123,7 @@ export default function RsShell({ children }) {
         <div className="brand"><span className="mark" aria-hidden="true" /><span className="brand__name">SIAGADARAH</span></div>
         <div className="org"><p className="org__name">{h?.name || 'Nama RS/UTD tidak tersedia'}</p><p className="org__kind">{h ? (h.unit || (h.kind === 'UTD' ? 'Unit Donor Darah' : 'Unit Transfusi Darah')) : 'Profil tidak dikirim API'}</p></div>
         <nav className="nav" aria-label="Navigasi dashboard">
-          {NAV.map(([p, key, icon, label]) => (
+          {NAV.filter(([p]) => !USE_BACKEND || !['/stok', '/riwayat', '/pengaturan'].includes(p)).map(([p, key, icon, label]) => (
             <Link key={key} className="nav__item" href={R(p)} aria-current={active === key ? 'page' : undefined}>
               <Icon name={icon} className="icon--sm" />{label}
               {key === 'permintaan' && openCount > 0 && <span className="nav__count">{openCount}</span>}
