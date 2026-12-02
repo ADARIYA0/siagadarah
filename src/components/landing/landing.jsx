@@ -107,8 +107,8 @@ export default function Landing() {
       </main>
 
       <footer className="lp-foot lp-wrap">
-        <span>Mitra uji coba (data demo): UTD PMI Kota Bandung · RSUD Kota Bandung · RS Santo Borromeus</span>
-        <span>Prototipe SIAGADARAH · bukan pengganti sistem informasi rumah sakit · <a href="/admin/masuk/">Admin</a></span>
+        <span>© {new Date().getFullYear()} SIAGADARAH. Hak cipta dilindungi.</span>
+        <span>Platform penghubung pendonor darah &amp; RS/UTD · <a href="/admin/masuk/">Admin</a></span>
       </footer>
     </FaceGate>
   );
