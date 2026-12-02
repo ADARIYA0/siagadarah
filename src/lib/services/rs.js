@@ -77,6 +77,12 @@ export const rsService = {
   },
 
   /* ---- dashboard & permintaan ---- */
+  async districts() {
+    if (!USE_BACKEND) return local().districts();
+    const response = await http.get(null, '/districts');
+    const districts = Array.isArray(response && response.data) ? response.data : [];
+    return districts.map(district => [district.name, Number(district.latitude), Number(district.longitude)]);
+  },
   async dashboard() {
     if (USE_BACKEND) return backendRequests();
     return local().dashboard(hid());

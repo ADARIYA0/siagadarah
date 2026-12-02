@@ -127,7 +127,7 @@ export function Home() {
   const toast = useToast();
   const { me: s, reloadMe } = useDonor();
   const feedQ = useQuery(async () => {
-    const [active, offers] = await Promise.all([donorService.activeTicket(), donorService.offers()]);
+    const { active, offers } = await donorService.homeFeed();
     return { active, offers, at: new Date(SD.now()).toISOString() };
   }, [], { poll: 15000 });
   const [refreshing, setRefreshing] = useState(false);
@@ -191,7 +191,7 @@ export function Home() {
     <>
       <header className="head">
         <div className="head__top">
-          <p className="head__date">{F.dayLong(SD.now())} · {CITY}</p>
+          <p className="head__date">{F.dayLong(SD.now())} · {d.district ? `Kec. ${d.district}, ${CITY}` : CITY}</p>
           <ScoreChip d={d} />
         </div>
         <h1 className="head__greet">{F.greet()}, {firstName(s.user.name)}.</h1>
@@ -689,7 +689,7 @@ export function Ticket() {
             <div className="docket__foot"><StateBadge state="locked" /><span className="docket__hint">Terkunci {F.time(t.lockedAt)}</span></div>
           </div>
         </article>
-        <div className="codebox"><span className="codebox__label">Tunjukkan kode ini ke petugas saat tiba</span><span className="codebox__value">{t.code}</span></div>
+        {t.code && <div className="codebox"><span className="codebox__label">Tunjukkan kode ini ke petugas saat tiba</span><span className="codebox__value">{t.code}</span></div>}
       </>
     );
   } else if (t.state === 'arrived') {
@@ -948,7 +948,7 @@ export function Profile() {
               </div></div>
             <div className="field"><label className="field__label" htmlFor="pf-w">Berat badan (opsional)</label><div className="suffix"><input className="input" id="pf-w" type="number" inputMode="numeric" min="30" max="200" value={form.w} onChange={e => set('w', e.target.value)} /><span>kg</span></div></div>
             <div className="field"><label className="field__label" htmlFor="pf-dist">Lokasi (kecamatan, {CITY})</label>
-              <Select id="pf-dist" value={form.dist} onChange={v => set('dist', v)}><DistrictOptions /></Select>
+              <Select id="pf-dist" value={form.dist} onChange={v => set('dist', v)}>{!form.dist && <option value="">Pilih kecamatan</option>}<DistrictOptions /></Select>
               <p className="field__hint">Dipakai untuk menghitung jarak ke rumah sakit. Lokasi persis tidak pernah ditampilkan.</p></div>
             <BusyButton type="submit" className="btn btn--primary btn--lg" busyLabel="Menyimpan" success="Tersimpan" onClick={async () => {
               if (form.name.trim().length < 3) { setNameErr('Nama minimal 3 huruf.'); return false; }

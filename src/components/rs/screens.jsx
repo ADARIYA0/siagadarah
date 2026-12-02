@@ -311,13 +311,14 @@ function BackendRequestList() {
             <p className="panel__meta">{rows.length} dimuat{total === null ? '' : ` dari ${total} permintaan`}. Data dan aksi mengikuti endpoint nakes yang tersedia.</p></div></div>
           {rows.length ? (
             <div className="table-scroll"><table className="data">
-              <thead><tr><th scope="col">Dibuat</th><th scope="col">Golongan / Rh</th><th scope="col">Unit</th><th scope="col">Status</th><th scope="col">OTW / tiba</th><th scope="col">Lokasi</th><th scope="col"><span className="visually-hidden">Aksi</span></th></tr></thead>
+              <thead><tr><th scope="col">Dibuat</th><th scope="col">Golongan / Rh</th><th scope="col">Unit</th><th scope="col">Status</th><th scope="col">Terkirim</th><th scope="col">OTW / tiba</th><th scope="col">Lokasi</th><th scope="col"><span className="visually-hidden">Aksi</span></th></tr></thead>
               <tbody>{rows.map(row => (
                 <tr key={row.id}>
                   <td className="cell-muted">{row.created_at ? F.dateShort(row.created_at) : '—'}</td>
                   <td className="cell-strong">{[row.blood_type, row.rhesus].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="num">{Number.isFinite(row.requested_units) ? row.requested_units : '—'}</td>
                   <td>{row.status === 'active' ? 'Aktif' : (row.status || '—')}</td>
+                  <td className="num">{row.counts && Number.isFinite(row.counts.sent) ? row.counts.sent : '—'}</td>
                   <td className="num">{row.counts && Number.isFinite(row.counts.otw) && Number.isFinite(row.counts.arrived) ? `${row.counts.otw} / ${row.counts.arrived}` : '—'}</td>
                   <td>{row.hospital_location?.text || 'Lokasi tidak dikirim'}</td>
                   <td><Link className="btn btn-row" href={R('/permintaan/detail', 'id=' + row.id)}>Detail</Link></td>
@@ -473,6 +474,7 @@ function BackendRequestDetail() {
             <dl className="kv">
               <div className="kv__row"><dt>Golongan darah</dt><dd>{row.blood_type || '—'} · {row.rhesus || '—'}</dd></div>
               <div className="kv__row"><dt>Unit diminta</dt><dd>{units === null ? '—' : units}</dd></div>
+              <div className="kv__row"><dt>Undangan pendonor</dt><dd>{Number.isFinite(counts.sent) ? `${counts.sent} terkirim · ${counts.opened ?? 0} dibuka · ${counts.otw ?? 0} OTW` : 'Tidak dikirim API'}</dd></div>
               <div className="kv__row"><dt>Unit pendonor tiba</dt><dd>{arrived === null ? 'Tidak dikirim API' : arrived}</dd></div>
               <div className="kv__row"><dt>Urgensi</dt><dd>{row.urgency || '—'}</dd></div>
               <div className="kv__row"><dt>Lokasi</dt><dd>{row.hospital_location?.text || 'Tidak dikirim API'}</dd></div>
@@ -702,10 +704,34 @@ export function RequestDetail() {
 function BackendNewRequest() {
   const router = useRouter();
   const toast = useToast();
-  const [values, setValues] = useState({ blood_type: 'O', rhesus: 'negative', requested_units: 1, urgency: 'urgent', hospital_location_text: '', latitude: '', longitude: '' });
+  const { me: s } = useRs();
+  const h = s?.hospital;
+  const districtsQ = useQuery(() => rsService.districts(), []);
+  const districts = districtsQ.data || [];
+  const [districtName, setDistrictName] = useState('');
+  const [values, setValues] = useState(() => ({
+    blood_type: 'O',
+    rhesus: 'negative',
+    requested_units: 1,
+    urgency: 'urgent',
+    hospital_location_text: h?.name || h?.address || '',
+    latitude: h?.latitude != null ? String(h.latitude) : '',
+    longitude: h?.longitude != null ? String(h.longitude) : ''
+  }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
+  function pickDistrict(name) {
+    setDistrictName(name);
+    const match = districts.find(d => d[0] === name);
+    if (!match) return;
+    setValues(current => ({
+      ...current,
+      hospital_location_text: current.hospital_location_text.trim() ? current.hospital_location_text : `RS/UTD ${match[0]}`,
+      latitude: String(match[1]),
+      longitude: String(match[2])
+    }));
+  }
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
@@ -728,6 +754,8 @@ function BackendNewRequest() {
         requested_units: Number(values.requested_units),
         urgency: values.urgency,
         hospital_location_text: values.hospital_location_text.trim(),
+        ...(h?.name ? { hospital_name: h.name } : {}),
+        ...(h?.phone ? { hospital_phone: h.phone } : {}),
         latitude,
         longitude
       });
@@ -750,10 +778,10 @@ function BackendNewRequest() {
       <main className="content" id="main">
         <div className="alert alert--info"><Icon name="info" className="alert__icon" /><div className="alert__body">
           <p className="alert__title">Form mengikuti kontrak API nakes</p>
-          <p className="alert__text">API belum menerima komponen darah, stok, kontak, jumlah pendonor, atau tenggat. Data tersebut tidak ditampilkan atau dikirim.</p>
+          <p className="alert__text">Pencocokan pendonor memakai radius hingga 30 km dari koordinat permintaan. Pilih kecamatan atau isi koordinat yang sesuai dengan wilayah pendonor (Kota Bandung).</p>
         </div></div>
         <section className="panel">
-          <div className="panel__head"><div><h2 className="panel__title">Rincian kebutuhan darah</h2><p className="panel__meta">Field dikirim sesuai contoh request `POST /nakes/requests`.</p></div></div>
+          <div className="panel__head"><div><h2 className="panel__title">Rincian kebutuhan darah</h2><p className="panel__meta">Field dikirim sesuai kontrak `POST /nakes/requests`.</p></div></div>
           <form className="panel__body form-panel stack-4" onSubmit={submit}>
             <div className="fgrid">
               <div className="field"><label className="field__label" htmlFor="api-blood-type">Golongan darah</label>
@@ -763,8 +791,18 @@ function BackendNewRequest() {
               <div className="field"><label className="field__label" htmlFor="api-units">Jumlah unit</label>
                 <input className="input" id="api-units" type="number" min="1" step="1" required value={values.requested_units} onChange={event => set('requested_units', event.target.value)} /></div>
               <div className="field"><label className="field__label" htmlFor="api-urgency">Urgensi</label>
-                <input className="input" id="api-urgency" value="urgent" readOnly aria-describedby="api-urgency-hint" />
-                <p className="field__hint" id="api-urgency-hint">`urgent` adalah nilai yang dicontohkan dalam koleksi API.</p></div>
+                <Select id="api-urgency" value={values.urgency} onChange={value => set('urgency', value)}>
+                  <option value="critical">Kritis (critical)</option>
+                  <option value="urgent">Mendesak (urgent)</option>
+                  <option value="normal">Normal (normal)</option>
+                </Select></div>
+              {districts.length > 0 && (
+                <div className="field full"><label className="field__label" htmlFor="api-district">Isi koordinat dari kecamatan (opsional)</label>
+                  <Select id="api-district" value={districtName} onChange={pickDistrict}>
+                    <option value="">Pilih kecamatan untuk mengisi koordinat otomatis</option>
+                    {districts.map(d => <option key={d[0]} value={d[0]}>{d[0]} ({d[1]}, {d[2]})</option>)}
+                  </Select></div>
+              )}
               <div className="field full"><label className="field__label" htmlFor="api-location">Lokasi RS/UTD</label>
                 <input className="input" id="api-location" required value={values.hospital_location_text} onChange={event => set('hospital_location_text', event.target.value)} /></div>
               <div className="field"><label className="field__label" htmlFor="api-latitude">Latitude</label>

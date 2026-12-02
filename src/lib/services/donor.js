@@ -80,9 +80,6 @@ function normalizeRequestDonor(record) {
   const cancelBy = record.cancelled_by === 'nakes' ? 'rs' : record.cancelled_by;
   const state = normalizeState(record);
   const ticketCode = record.code || record.arrival_code || record.ticket_code || request.ticket_code || null;
-  if (state === 'locked' && !ticketCode) {
-    throw new ApiError(502, 'Respons tiket terkunci backend tidak memuat kode kedatangan.');
-  }
   const urgency = request.urgency === 'critical' ? 'kritis'
     : request.urgency === 'urgent' ? 'mendesak'
       : 'normal';
@@ -290,6 +287,18 @@ export const donorService = {
       note: event.note,
       createdAt: event.created_at
     }));
+  },
+
+  async homeFeed() {
+    if (!USE_BACKEND) {
+      const uid = local().me(FACE).user.id;
+      return { active: local().getActiveTicket(uid), offers: local().getNearbyRequests(uid) };
+    }
+    const views = (await donorRows('/donor/requests', { query: { per_page: 100 } })).map(normalizeRequestDonor);
+    return {
+      active: views.find(view => view.ticket.state === 'locked' || view.ticket.state === 'screened_ok') || null,
+      offers: views.filter(view => view.ticket.state === 'sent' || view.ticket.state === 'opened')
+    };
   },
 
   async offers() {
