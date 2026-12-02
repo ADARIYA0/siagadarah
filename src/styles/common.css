@@ -1,0 +1,344 @@
+/* ==========================================================================
+   SIAGADARAH — komponen bersama (modal, toast, skeleton, form, demo)
+   Dibangun hanya dari token di tokens.css. Tidak menimpa primitives ui.css.
+   ========================================================================== */
+
+[hidden] { display: none !important; }
+.page-root { display: contents; }
+body.has-modal { overflow: hidden; }
+
+/* --- Spinner & state tombol tambahan ----------------------------------- */
+.spin {
+  width: 14px; height: 14px; flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: sd-spin 0.7s linear infinite;
+}
+@keyframes sd-spin { to { transform: rotate(360deg); } }
+.btn[data-success="true"],
+.btn[data-success="true"]:hover {
+  background: var(--ok); border-color: var(--ok); color: #FFFFFF; opacity: 1;
+}
+.btn .icon { flex: none; }
+
+/* --- Transisi halaman -------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .view-enter { animation: sd-view-in var(--dur-2) var(--ease-out); }
+}
+@keyframes sd-view-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* --- Toast stack (docs/09 §4) ------------------------------------------ */
+.toasts {
+  position: fixed; z-index: 80;
+  right: var(--s-5); bottom: var(--s-5);
+  width: min(380px, calc(100vw - 2 * var(--s-4)));
+  display: grid; gap: var(--s-2);
+  pointer-events: none;
+}
+.toasts .toast {
+  pointer-events: auto;
+  transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toasts .toast { animation: sd-toast-in var(--dur-2) var(--ease-out); }
+}
+.toasts .toast[data-leaving="true"] { opacity: 0; transform: translateY(4px); }
+@keyframes sd-toast-in { from { opacity: 0; transform: translateY(8px); } }
+.toast__icon { margin-top: 2px; }
+.toast[data-type="success"] .toast__icon { color: var(--ok-line); }
+.toast[data-type="error"] .toast__icon { color: var(--blood-line); }
+.toast[data-type="info"] .toast__icon { color: var(--info-line); }
+.toast__text { line-height: 1.45; }
+.toast__text b { font-weight: 700; }
+
+/* Wajah pendonor: toast di atas supaya tidak menutupi CTA bawah. */
+.face-donor .toasts {
+  top: calc(var(--s-3) + env(safe-area-inset-top)); bottom: auto;
+  left: 50%; right: auto; transform: translateX(-50%);
+  width: min(calc(var(--donor-w) - 2 * var(--s-4)), calc(100vw - 2 * var(--s-4)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .face-donor .toasts .toast { animation-name: sd-toast-down; }
+}
+@keyframes sd-toast-down { from { opacity: 0; transform: translateY(-8px); } }
+
+/* --- Modal konfirmasi --------------------------------------------------- */
+.modal-root {
+  position: fixed; inset: 0; z-index: 70;
+  display: grid; place-items: center;
+  padding: var(--s-4);
+}
+.modal-backdrop {
+  position: absolute; inset: 0;
+  background: rgba(22, 27, 25, 0.42);
+  opacity: 0; transition: opacity var(--dur-2) var(--ease);
+}
+.modal {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 2 * var(--s-4));
+  overflow: auto;
+  display: grid; gap: var(--s-4);
+  padding: var(--s-5);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+  opacity: 0; transform: translateY(8px);
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+.modal--wide { width: min(640px, 100%); }
+.modal-root[data-open] .modal-backdrop { opacity: 1; }
+.modal-root[data-open] .modal { opacity: 1; transform: none; }
+.modal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+.modal__title { font-size: var(--fs-lg); font-weight: 700; letter-spacing: var(--ls-tight); line-height: 1.3; }
+.modal__x {
+  display: grid; place-items: center; flex: none;
+  width: 36px; height: 36px; margin: -6px -8px 0 0;
+  border: 0; background: none; border-radius: var(--r-1);
+  color: var(--ink-3); cursor: pointer;
+}
+.modal__x:hover { background: var(--hover-tint); color: var(--ink); }
+.modal__text { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.55; }
+.modal__body { display: grid; gap: var(--s-4); font-size: var(--fs-sm); }
+.modal__actions { display: flex; gap: var(--s-2); justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .modal-root { place-items: end center; padding: 0; }
+  .modal {
+    width: 100%; max-height: 92dvh;
+    border-radius: var(--r-2) var(--r-2) 0 0; border-bottom: 0;
+    padding-bottom: calc(var(--s-5) + env(safe-area-inset-bottom));
+  }
+  .modal__actions { flex-direction: column-reverse; }
+  .modal__actions .btn { width: 100%; min-height: 48px; }
+}
+
+/* --- Skeleton (docs/09 §6) ---------------------------------------------- */
+.skel {
+  display: block; position: relative; overflow: hidden;
+  border-radius: var(--r-1);
+  background: var(--n-100);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skel::after {
+    content: ""; position: absolute; inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+    animation: sd-skel 1.3s var(--ease) infinite;
+  }
+}
+@keyframes sd-skel { to { transform: translateX(100%); } }
+.skel-row {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: var(--s-3); align-items: center;
+  padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line);
+}
+.skel-row:last-child { border-bottom: 0; }
+.skel-lines { display: grid; gap: 7px; }
+.skel-table { display: grid; }
+.skel-tr {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: var(--s-5);
+  padding: 15px var(--s-5); border-bottom: 1px solid var(--line);
+}
+.skel-tr:last-child { border-bottom: 0; }
+
+/* --- Form tambahan ----------------------------------------------------- */
+.select { position: relative; display: block; }
+.select select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer; }
+.select .icon {
+  position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; color: var(--ink-3);
+}
+textarea.input { min-height: 88px; resize: vertical; line-height: 1.5; }
+
+.check {
+  display: flex; align-items: flex-start; gap: var(--s-3);
+  min-height: 44px; padding: var(--s-2) 0;
+  cursor: pointer; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5;
+}
+.check input {
+  width: 20px; height: 20px; flex: none; margin: 1px 0 0;
+  accent-color: var(--ink); cursor: pointer;
+}
+
+/* Segmented control */
+.seg {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  gap: 2px; padding: 2px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  background: var(--surface);
+}
+.seg__btn {
+  min-height: 40px; padding: 0 14px;
+  border: 0; border-radius: 1px; background: none;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2);
+  cursor: pointer; white-space: nowrap;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.seg__btn:hover { background: var(--hover-tint); color: var(--ink); }
+.seg__btn[aria-pressed="true"], .seg__btn[aria-checked="true"] { background: var(--ink); color: #FFFFFF; }
+.seg__btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+.seg--block { display: grid; width: 100%; }
+
+/* Kartu golongan darah: darah dipakai karena ini golongan darah. */
+.bt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+.bt {
+  display: grid; place-items: center; gap: 2px;
+  min-height: 68px; padding: var(--s-2);
+  border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  background: var(--surface); color: var(--ink);
+  font-size: var(--fs-2xl); font-weight: 700; letter-spacing: var(--ls-tight);
+  cursor: pointer; line-height: 1;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.bt:hover { border-color: var(--n-400); background: var(--surface-2); }
+.bt[aria-checked="true"] {
+  border-color: var(--blood); background: var(--blood-tint); color: var(--blood-ink);
+  box-shadow: inset 0 0 0 1px var(--blood);
+}
+.bt sup { font-size: 0.55em; }
+.bt--sm { min-height: 48px; font-size: var(--fs-lg); }
+
+/* Pilihan opsi berbentuk kartu (komponen, urgensi) */
+.opts { display: grid; gap: var(--s-2); }
+.opt {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s-3);
+  align-items: start; text-align: left;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  background: var(--surface); cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.opt:hover { border-color: var(--n-400); }
+.opt[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.opt__mark {
+  grid-row: span 2; width: 18px; height: 18px; margin-top: 2px;
+  border: 1.5px solid var(--line-strong); border-radius: 50%;
+  display: grid; place-items: center; background: var(--surface);
+}
+.opt[aria-checked="true"] .opt__mark { border-color: var(--ink); }
+.opt[aria-checked="true"] .opt__mark::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.opt__title { font-size: var(--fs-sm); font-weight: 700; display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
+.opt__desc { font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.45; }
+
+.stepper-num {
+  display: inline-flex; align-items: center;
+  border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--surface);
+}
+.stepper-num button {
+  width: 44px; height: 44px; display: grid; place-items: center;
+  border: 0; background: none; cursor: pointer; color: var(--ink-2);
+}
+.stepper-num button:hover { background: var(--hover-tint); }
+.stepper-num button[disabled] { opacity: 0.4; cursor: not-allowed; }
+.stepper-num output {
+  min-width: 52px; text-align: center; font-size: var(--fs-lg); font-weight: 700;
+  font-variant-numeric: tabular-nums; border-inline: 1px solid var(--line);
+  line-height: 44px;
+}
+
+/* --- Daftar key/value -------------------------------------------------- */
+.kv { display: grid; }
+.kv__row {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+  gap: var(--s-3); padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+.kv__row:last-child { border-bottom: 0; }
+.kv dt { color: var(--ink-3); font-size: var(--fs-xs); padding-top: 1px; }
+.kv dd { color: var(--ink); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+
+/* --- Bar gelombang: state tambahan ------------------------------------ */
+.wavebar__seg--arrived { background: var(--state-arrived); }
+.wavebar__seg--dead { background: var(--state-dead); }
+.wavebar__seg { transition: background var(--dur-3) var(--ease); }
+
+/* --- Sorotan perubahan baris (docs/09 §1) ------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  tr.flash > td { animation: sd-flash 1.6s var(--ease); }
+  .units__slot--pop { animation: sd-pop var(--dur-3) var(--ease-out); }
+}
+@keyframes sd-flash { 0%, 30% { background: var(--ok-tint); } 100% { background: transparent; } }
+@keyframes sd-pop { from { transform: scaleY(0.2); opacity: 0.3; } }
+
+/* Countdown di wajah RS/admin: merah saat < 2 menit. */
+.cd { font-variant-numeric: tabular-nums; }
+.is-soon .cd, .cd.is-soon { color: var(--blood); font-weight: 700; }
+
+/* --- Panel demo (docs/11 §4) -------------------------------------------- */
+.demo {
+  position: fixed; z-index: 60;
+  right: var(--s-4); bottom: var(--s-4);
+  font-size: var(--fs-xs);
+}
+.demo__fab {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 14px 0 11px;
+  border: 1px solid var(--ink); border-radius: var(--r-pill);
+  background: var(--ink); color: #FFFFFF;
+  font: inherit; font-weight: 600; cursor: pointer;
+  box-shadow: var(--shadow-1);
+}
+.demo__fab:hover { background: var(--n-800); }
+.demo__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn-tint); }
+.demo__face { opacity: 0.72; font-weight: 500; }
+.demo__panel {
+  position: absolute; right: 0; bottom: 48px;
+  width: 292px;
+  display: grid; gap: var(--s-3);
+  padding: var(--s-4);
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+}
+.demo__title { font-size: var(--fs-xs); font-weight: 700; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.demo__title span { font-weight: 500; color: var(--ink-3); }
+.demo__label { font-size: var(--fs-2xs); color: var(--ink-3); font-weight: 600; margin-bottom: 4px; }
+.demo__faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.demo__faces a {
+  display: grid; justify-items: center; gap: 3px;
+  padding: 8px 4px; min-height: 56px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: var(--fs-2xs);
+}
+.demo__faces a:hover { background: var(--hover-tint); color: var(--ink); }
+.demo__faces a[aria-current="true"] { border-color: var(--ink); background: var(--ink); color: #FFFFFF; }
+.demo__actions { display: grid; gap: 4px; }
+.demo__actions .btn { justify-content: flex-start; min-height: 36px; font-size: var(--fs-xs); }
+.demo__row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.demo__meta { font-size: var(--fs-2xs); color: var(--ink-3); line-height: 1.45; }
+.demo .switch { min-height: 32px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+.demo .switch__track { width: 38px; height: 22px; }
+.demo .switch__thumb { width: 16px; height: 16px; }
+.demo .switch[aria-checked="true"] .switch__thumb { transform: translateX(16px); }
+
+/* Di wajah pendonor: di atas bottom nav / CTA. */
+.face-donor .demo { bottom: calc(70px + env(safe-area-inset-bottom)); }
+.face-donor.has-cta .demo { bottom: calc(132px + env(safe-area-inset-bottom)); }
+.face-donor.no-tabbar:not(.has-cta) .demo { bottom: var(--s-4); }
+@media (min-width: 760px) {
+  .face-donor .demo, .face-donor.has-cta .demo { bottom: var(--s-4); }
+}
+@media (max-width: 480px) {
+  .demo { right: var(--s-3); }
+  .demo__fab { height: 34px; padding: 0 11px; font-size: var(--fs-2xs); }
+  .demo__fab .demo__face, .demo__fab .demo__long { display: none; }
+}
+@media print { .demo, .toasts { display: none; } }
+
+/* Tombol berwarna yang disabled tetap terbaca (ui.css membuat latarnya transparan,
+   sehingga label putih hilang). Tetap tinta/darah, hanya diredupkan. */
+.btn--primary[disabled], .btn--primary[aria-disabled="true"] {
+  background: var(--ink); border-color: var(--ink); color: #FFFFFF; opacity: 0.32;
+}
+.btn--blood[disabled], .btn--blood[aria-disabled="true"] {
+  background: var(--blood); border-color: var(--blood); color: #FFFFFF; opacity: 0.32;
+}
+.btn--primary[data-loading="true"], .btn--blood[data-loading="true"] { opacity: 0.8; }
+.face-rs .content, .face-admin .content { padding-bottom: calc(var(--s-12) + 40px); }
+.face-rs .toasts, .face-admin .toasts, .face-landing .toasts { bottom: 68px; }
+
+/* Label .visually-hidden di dalam tabel memakai position:absolute. Tanpa induk
+   ber-posisi, ia lolos dari kontainer scroll dan melebarkan halaman di layar
+   sempit. Kontainer scroll dijadikan induknya. */
+.table-scroll, .tableview__wrap, .panel { position: relative; }
